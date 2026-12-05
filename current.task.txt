@@ -1,0 +1,37 @@
+CURRENT TASK: routine discovery without Ghidra
+STATUS: open
+
+Why
+  The old project found routine entry points in a Ghidra export (FUN_ names in uw2_linear.bin.c), then added
+  pointer-scan entries. Ghidra is a Java program run by hand; it cannot be a dependency of a C# tool that should
+  take any ROM. This project has no Ghidra dependency today, and must keep none.
+  Answer to "does C# need Ghidra": no. Ghidra only ever supplied a list of start addresses. The recompiler can
+  find them itself; a Ghidra export may at most be read as an optional cross-check, never needed to run.
+
+Scope
+  src/GenesisRecompiler/Discovery/: given ROM bytes, find every routine entry and every instruction of each.
+  1. Start from the vector table: reset (offset 4) and every exception/interrupt vector that points into ROM.
+  2. Follow code: decode with InstructionDecoder; follow branches, BSR/JSR/JMP with static targets; stop a path
+     at RTS/RTE/RTR, unconditional jumps and illegal instructions.
+  3. Jump tables: recognise the common forms (JMP (d8,PC,Xn) with a table of BRA or word offsets after it,
+     JSR/JMP through a table of long pointers) and follow their cases.
+  4. Pointer scan: even 32-bit values that point at plausible code (decodes cleanly to a return/jump without
+     running into illegal instructions or data already claimed).
+  5. Report what stays unknown: indirect jumps whose targets are not resolved, with their addresses.
+  Output: a RoutineMap (entries, instructions per routine, call graph, unresolved jumps).
+
+Checks (each a fast test, hand-assembled bytes, no ROM in the repository)
+  - discovery_should_start_from_the_reset_and_interrupt_vectors
+  - discovery_should_follow_branches_and_calls_but_not_fall_into_data_after_a_return
+  - discovery_should_follow_a_pc_relative_jump_table
+  - discovery_should_take_pointer_entries_only_when_they_decode_as_code
+  - discovery_should_list_indirect_jumps_it_cannot_resolve
+  - Local only, not a test: on ../uncharted-waters-nh-snes-to-cs-by-unit-tests/uwnh2.bin compare the found entries
+    with that project's 3111 fast-lane routines and its Ghidra list; write the counts (found by both, only by us,
+    only by Ghidra) into PROGRESS below. Entries only Ghidra finds are the next discovery rules to add.
+
+Done when
+  The checks pass, the suite stays in seconds, and the local comparison is written below.
+
+PROGRESS
+  (none yet)

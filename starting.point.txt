@@ -1,0 +1,43 @@
+recompiler-genesis-to-csharp: start here
+=========================================
+
+Goal
+  Turn the 68000 program of any Sega Genesis / Mega Drive ROM into C# that a person can read and change,
+  and that plays the same as the original. No emulator runs the game; the C# is the game.
+
+Main target, in order of importance
+  1. Equal: the recompiled program does what the 68000 did. Proven by tests, never assumed.
+  2. Readable: names, if/while/return instead of goto, typed values instead of raw RAM where it is known.
+  3. General: nothing about one game is built in. A game-specific fact is input (a file), not code.
+
+What works now (2026-12-05)
+  Decoder     every 68000 instruction form; names all sampled vectors like the vector.
+  Writer      one instruction becomes C# against GenesisRecompiler.Runtime.
+  Runtime     RecompiledMachine with pluggable memory; GenesisMemory maps ROM, RAM and devices.
+  Proof       each sampled SingleStepTests vector is written as C#, compiled in memory, run, and must equal
+              the vector or refuse by name (exceptions, BCD, MOVEP, CHK, TRAP, STOP, RESET, line A/F).
+              The full corpus of 317,500 vectors matched or refused by name on 2026-12-05.
+
+What does not exist yet
+  Routine discovery (which bytes are code), routine writer (labels, calls), return fallback, Genesis hardware
+  (VDP, YM2612, PSG, Z80), the ROM-to-project command line, goto restructuring, naming.
+  The plan and order are in texts.docs/howto.roadmap.txt.
+
+Layout
+  src/GenesisRecompiler/                   Decoding/ (InstructionDecoder), Writing/ (InstructionWriter)
+  src/GenesisRecompiler.Runtime/           RecompiledMachine, GenesisMemory, IRecompiledMemory
+  reference/GenesisRecompiler.Reference/   68000 interpreter, the judge; only tests use it
+  tests/GenesisRecompiler.Tests/           all tests; Vectors/ holds the vector reader and helpers
+  fixtures/m68000/                         2540 sampled vectors and their provenance
+  texts.docs/                              how-tos, one subject each, .txt only
+  current.task.txt                         the task in front of us
+
+Run
+  dotnet test tests/GenesisRecompiler.Tests        about 4 seconds; must stay in seconds
+
+Where it came from
+  Copied from ../uncharted-waters-nh-snes-to-cs-by-unit-tests (branch fast-lane): the reference interpreter
+  (src/UwNH.Oracle/M68000), RecompiledMachine (src/UwNH.Core/Recompiled) and the ideas of tools/recompile.py.
+  That project recompiled one game; this one must not depend on it.
+
+Rules: AGENTS.md. Workflow: texts.docs/howto.take-a-task.txt.

@@ -1,0 +1,17 @@
+HOW THE OUTPUT BECOMES READABLE
+-------------------------------
+
+Today one instruction becomes one call on RecompiledMachine, for example
+  machine.Move(RecompiledSize.Word, machine.Absolute(0xFF0678), machine.Data(0));
+That is exact but not readable. Readability comes in layers; each layer must leave behaviour unchanged, proven by
+running the program before and after the change on the same states.
+
+1. Control flow: build the control-flow graph of a routine and write loops and conditions as while/if/return
+   instead of labels and goto. Pure transformation of the same graph; no model or guess involved.
+2. Names from input: a names file (address -> routine or variable name, type) written by a person or another
+   tool. The recompiler never hard-codes names of one game.
+3. Typed state: RAM fields named in the names file become properties (Gold instead of the bytes at FF0678).
+4. Idioms: recognise common 68000 patterns (copy loops, clears, table lookups) and write them as plain C#.
+   Each pattern has a test proving the idiom equals the instruction sequence it replaces.
+
+Cheaper models may do naming and idiom work later, because every change is checked by running both versions.

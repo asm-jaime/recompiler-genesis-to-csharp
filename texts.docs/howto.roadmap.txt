@@ -1,0 +1,19 @@
+ROADMAP
+-------
+
+Order matters: each step is proven before the next one builds on it.
+
+1. Routine discovery without Ghidra                    current.task.txt
+2. Routine writer: a routine becomes one C# method with labels and calls. Proof: small hand-assembled programs
+   run recompiled and on the reference interpreter end in the same registers and memory.
+3. Return fallback: when a routine does not return to its caller (stack tricks, push-address-then-RTS, task
+   switches), continue through a dispatcher instead of failing. Proof: hand-assembled programs using each trick.
+4. Missing instructions in the runtime: ABCD, SBCD, NBCD, MOVEP, CHK, TRAP/TRAPV, exception processing.
+   Proof: the sampled vectors of each family change from "refused" to "match".
+5. Genesis hardware: VDP, YM2612, PSG, Z80, pads, SRAM, copied from the old project and tested there first.
+6. Command line: rom.bin in, a C# project out, playable.
+7. Parity: Uncharted Waters recompiled by this tool plays like the old fast lane (local check, ROM not in repo).
+8. A second game: a free homebrew ROM kept in fixtures/ as a test.
+9. Readability: goto to if/while/return (by control-flow analysis, provably the same program), then naming from
+   an input file (address -> name), then typed views of RAM. Each step is checked by running the old and new
+   output side by side.

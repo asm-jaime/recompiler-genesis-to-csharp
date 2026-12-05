@@ -1,0 +1,25 @@
+HOW TO PROVE AN INSTRUCTION
+---------------------------
+
+The judge is the SingleStepTests 68000 corpus (MAME-generated CPU states before and after one instruction).
+
+Fast proof (in the suite)
+  RecompiledVectorTests.recompiled_instructions_should_match_the_vectors_or_refuse_by_name decodes every sampled
+  vector, writes it with InstructionWriter, compiles all of them in memory with Roslyn and runs them on
+  RecompiledMachine. Registers, SR, USP/SSP, the next program counter and memory must equal the vector; a run may
+  instead refuse with RecompiledAddressError or NotSupportedException, and a writer may refuse with RecompilerGap.
+  Any other difference fails the test. The test prints the count of matches and refusals per family.
+
+Adding an instruction (for example ABCD)
+  1. Add the operation to RecompiledMachine.
+  2. Make InstructionWriter emit it instead of throwing RecompilerGap.
+  3. Run the suite: that family's vectors move from "not recompiled" to "match".
+  4. Run the full corpus for that family (below) before committing.
+
+Full corpus (local, not in the repository)
+  git clone https://github.com/SingleStepTests/m68000 and use its v1/*.json.bin files (2500 vectors each).
+  RecompiledVectorTests.Check(vectors) takes any list of vectors; a small console or test harness that reads a
+  family file with VectorReader and calls Check prints the mismatches. A permanent command for this is a todo.
+  Last full run: 2026-12-05, all 127 families match or refuse by name.
+
+The reference interpreter (reference/) must keep matching every sampled vector: ReferenceProcessorTests.

@@ -1,0 +1,12 @@
+HOW TO WRITE TESTS
+------------------
+
+- One project: tests/GenesisRecompiler.Tests. The whole suite runs in seconds; a slow test is a bug.
+- No ROM, savestate or other game data. Use vectors, hand-assembled programs (ProgramMemory takes words at an
+  origin) and, later, free homebrew ROMs with their licence in licenses/.
+- Name: feature_should_expected_behavior, [Test] only, // Arrange // Act // Assert, no reason text in asserts.
+- A test checks behaviour that matters (equal to the 68000, readable output, a refusal with its reason), not the
+  shape of internal code.
+- Equality with emulation is proven by running both: recompiled C# on RecompiledMachine and the same bytes on the
+  reference interpreter (reference/), comparing registers and memory.
+- Never weaken, delete, rename or skip a passing test without the user's approval.

@@ -1,0 +1,11 @@
+HOW TO TAKE A TASK
+------------------
+
+1. Read starting.point.txt, then current.task.txt. The task file holds scope, checks and progress.
+2. Work inside the task without asking. Ask the user only to choose a new task, or when a rule or a passing test
+   would have to change.
+3. Test first: write the named test, see it fail, make the smallest change, see it pass, run the whole suite.
+4. Commit when a check passes and the suite is green (message ends with the Co-Authored-By line in AGENTS.md).
+5. On interruption write the exact checkpoint, the remaining checks and the next command into PROGRESS.
+6. When every check is done: mark STATUS done, update "What works now" in starting.point.txt, propose the next
+   task from texts.docs/howto.roadmap.txt and write it into current.task.txt after the user agrees.
