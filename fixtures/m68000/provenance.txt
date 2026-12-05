@@ -1,0 +1,8 @@
+Motorola 68000 SingleStepTests sample
+
+Source: https://github.com/SingleStepTests/m68000, revision 64b25311, v1 binary files.
+Licence: MIT; licenses/SingleStepTests-m68000.txt.
+Extraction: 20 records from each of the 127 families (records 0, 125, 250, ... 2375 of 2500), copied byte for
+byte in sorted family order; only the file header count changes to 2540.
+The vectors come from the upstream microcoded MAME core. Upstream cautions: TAS timing and TRAPV unverified.
+SHA256 samples.json.bin: 1e920eb2323d3b9630e788e31c087134adcd4888f02755c2399c72add88d8135

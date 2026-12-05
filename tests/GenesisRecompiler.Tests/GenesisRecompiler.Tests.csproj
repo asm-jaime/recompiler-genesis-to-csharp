@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
+    <EnableNUnitRunner>true</EnableNUnitRunner>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="FluentAssertions" Version="8.9.0" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.6.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.8.1" />
+    <PackageReference Include="NUnit" Version="4.6.1" />
+    <PackageReference Include="NUnit3TestAdapter" Version="6.2.0" />
+    <Using Include="NUnit.Framework" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\GenesisRecompiler\GenesisRecompiler.csproj" />
+    <ProjectReference Include="..\..\src\GenesisRecompiler.Runtime\GenesisRecompiler.Runtime.csproj" />
+    <ProjectReference Include="..\..\reference\GenesisRecompiler.Reference\GenesisRecompiler.Reference.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="../../fixtures/m68000/samples.json.bin" Link="Vectors/samples.json.bin" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

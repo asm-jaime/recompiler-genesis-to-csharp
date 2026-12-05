@@ -1,0 +1,48 @@
+# .NET build outputs — never commit these
+**/[Bb]in/
+**/obj/
+
+# Generated Python caches
+__pycache__/
+*.py[cod]
+
+# Visual Studio / Rider IDE artifacts
+.vs/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.rsuser
+
+# Test results and coverage
+TestResults/
+*.coverage
+*.coveragexml
+coverage/
+
+# NuGet (packages/ is old-style restore, not used with SDK-style projects)
+packages/
+*.nupkg
+*.snupkg
+
+# Publish output
+**/publish/
+
+# Logs and temp
+*.log
+*.tmp
+
+# command.h.state.scan.sh and the vim debugger
+state.scan.csv
+.vimspector.json
+.vimspector.json.before-debug
+
+# Run outputs, logs and local build inputs — never commit
+artifacts/
+
+# Third-party tools and data, kept locally only
+tools/bizhawk-linux/
+tools/bizhawk-win/
+tools/oracle-vectors/
+fast-lane.sram

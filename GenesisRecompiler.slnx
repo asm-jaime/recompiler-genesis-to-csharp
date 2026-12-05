@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/reference/">
+    <Project Path="reference/GenesisRecompiler.Reference/GenesisRecompiler.Reference.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/GenesisRecompiler.Runtime/GenesisRecompiler.Runtime.csproj" />
+    <Project Path="src/GenesisRecompiler/GenesisRecompiler.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/GenesisRecompiler.Tests/GenesisRecompiler.Tests.csproj" />
+  </Folder>
+</Solution>
