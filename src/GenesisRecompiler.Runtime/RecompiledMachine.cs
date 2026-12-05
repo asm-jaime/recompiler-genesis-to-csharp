@@ -64,13 +64,11 @@ public sealed class RecompiledMachine
     private const ushort TraceFlag = 0x8000;
     private const ushort DefinedStatusBits = 0xA71F;
 
-    private readonly byte[] rom;
-    private readonly byte[] ram;
+    private readonly IRecompiledMemory memory;
 
-    public RecompiledMachine(byte[] rom, byte[] ram)
+    public RecompiledMachine(IRecompiledMemory memory)
     {
-        this.rom = rom;
-        this.ram = ram;
+        this.memory = memory;
     }
 
     public uint[] DataRegisters { get; } = new uint[8];
@@ -97,9 +95,32 @@ public sealed class RecompiledMachine
 
     public void ReturnFromException()
     {
+        RequireSupervisor("RTE");
         var status = PopWord();
-        ReturnedTo = PopLong();
-        Status = (ushort)(status & DefinedStatusBits);
+        ReturnedTo = InstructionAddress(PopLong());
+        SetStatus((ushort)status);
+    }
+
+    public uint InstructionAddress(uint target)
+    {
+        if ((target & 1) != 0)
+        {
+            throw new RecompiledAddressError($"Jump to the odd address {target & 0xFFFFFF:X6} raises an address error");
+        }
+
+        return target;
+    }
+
+    public void MoveToUserStack(int register)
+    {
+        RequireSupervisor("MOVE to USP");
+        UserStackPointer = AddressRegisters[register];
+    }
+
+    public void MoveFromUserStack(int register)
+    {
+        RequireSupervisor("MOVE from USP");
+        AddressRegisters[register] = UserStackPointer;
     }
 
     public RecompiledLocation Data(int register)
@@ -178,7 +199,7 @@ public sealed class RecompiledMachine
                 WriteMemory(location.Address, size, value);
                 break;
             default:
-                throw new NotSupportedException("Recompiled write to an immediate operand") { HelpLink = "owner: coverage-content-tables (2510)" };
+                throw new NotSupportedException("Recompiled write to an immediate operand");
         }
     }
 
@@ -451,7 +472,7 @@ public sealed class RecompiledMachine
         var divisor = Read(source, RecompiledSize.Word);
         if (divisor == 0)
         {
-            throw new NotSupportedException("Recompiled division by zero raises the 68000 zero-divide trap") { HelpLink = "owner: coverage-content-tables (2510)" };
+            throw new NotSupportedException("Recompiled division by zero raises the 68000 zero-divide trap");
         }
 
         var dividend = DataRegisters[register];
@@ -472,7 +493,7 @@ public sealed class RecompiledMachine
         var divisor = (short)Read(source, RecompiledSize.Word);
         if (divisor == 0)
         {
-            throw new NotSupportedException("Recompiled division by zero raises the 68000 zero-divide trap") { HelpLink = "owner: coverage-content-tables (2510)" };
+            throw new NotSupportedException("Recompiled division by zero raises the 68000 zero-divide trap");
         }
 
         var dividend = (int)DataRegisters[register];
@@ -546,6 +567,7 @@ public sealed class RecompiledMachine
 
     public void MoveToStatus(RecompiledLocation source)
     {
+        RequireSupervisor("MOVE to SR");
         SetStatus((ushort)Read(source, RecompiledSize.Word));
     }
 
@@ -556,16 +578,19 @@ public sealed class RecompiledMachine
 
     public void OrStatus(ushort value)
     {
+        RequireSupervisor("OrStatus");
         SetStatus((ushort)(Status | value));
     }
 
     public void AndStatus(ushort value)
     {
+        RequireSupervisor("AndStatus");
         SetStatus((ushort)(Status & value));
     }
 
     public void ExclusiveOrStatus(ushort value)
     {
+        RequireSupervisor("ExclusiveOrStatus");
         SetStatus((ushort)(Status ^ value));
     }
 
@@ -665,21 +690,21 @@ public sealed class RecompiledMachine
 
     public void Return()
     {
-        ReturnedTo = PopLong();
+        ReturnedTo = InstructionAddress(PopLong());
     }
 
     public void ReturnAndRestoreConditionCodes()
     {
         var conditionCodes = PopWord();
         SetStatus((ushort)(((uint)Status & 0xFF00) | (conditionCodes & 0xFF)));
-        ReturnedTo = PopLong();
+        ReturnedTo = InstructionAddress(PopLong());
     }
 
     public void CallExternal(uint target)
     {
         if (ExternalRoutines is null)
         {
-            throw new NotSupportedException($"Recompiled call target {target:X6} is not recompiled") { HelpLink = "owner: coverage-content-tables (2510)" };
+            throw new NotSupportedException($"Recompiled call target {target:X6} is not recompiled");
         }
 
         ExternalRoutines.Call(this, target);
@@ -689,50 +714,18 @@ public sealed class RecompiledMachine
     {
         if ((ReturnedTo & 0xFFFFFF) != expected)
         {
-            throw new NotSupportedException($"Recompiled callee returned to {ReturnedTo:X6}, not {expected:X6}") { HelpLink = "owner: coverage-content-tables (2510)" };
+            throw new NotSupportedException($"Recompiled callee returned to {ReturnedTo:X6}, not {expected:X6}");
         }
     }
 
     public uint ReadMemory(uint address, RecompiledSize size)
     {
-        address &= 0xFFFFFF;
-        if (Devices is not null && address >= rom.Length && address < 0xE00000)
-        {
-            return Devices.Read(this, address, size);
-        }
-
-        if (size != RecompiledSize.Byte && (address & 1) != 0)
-        {
-            throw new NotSupportedException($"Recompiled {size} read at odd address {address:X6} raises an address error") { HelpLink = "owner: coverage-content-tables (2510)" };
-        }
-
-        uint value = 0;
-        for (var index = 0; index < (int)size; index++)
-        {
-            value = (value << 8) | ReadByte((address + (uint)index) & 0xFFFFFF);
-        }
-
-        return value;
+        return memory.Read(this, address & 0xFFFFFF, size);
     }
 
     public void WriteMemory(uint address, RecompiledSize size, uint value)
     {
-        address &= 0xFFFFFF;
-        if (Devices is not null && address >= rom.Length && address < 0xE00000)
-        {
-            Devices.Write(this, address, size, value);
-            return;
-        }
-
-        if (size != RecompiledSize.Byte && (address & 1) != 0)
-        {
-            throw new NotSupportedException($"Recompiled {size} write at odd address {address:X6} raises an address error") { HelpLink = "owner: coverage-content-tables (2510)" };
-        }
-
-        for (var index = 0; index < (int)size; index++)
-        {
-            WriteByte((address + (uint)index) & 0xFFFFFF, (byte)(value >> (((int)size - index - 1) * 8)));
-        }
+        memory.Write(this, address & 0xFFFFFF, size, value);
     }
 
     private uint MoveMultipleFrom(RecompiledSize size, ushort registers, uint location)
@@ -749,41 +742,28 @@ public sealed class RecompiledMachine
         return location;
     }
 
-    private byte ReadByte(uint address)
-    {
-        if (address < rom.Length)
-        {
-            return rom[address];
-        }
-
-        if (address >= 0xE00000)
-        {
-            return ram[address & 0xFFFF];
-        }
-
-        throw new NotSupportedException($"Recompiled read at {address:X6} is outside ROM and RAM") { HelpLink = "owner: coverage-content-tables (2510)" };
-    }
-
-    private void WriteByte(uint address, byte value)
-    {
-        if (address >= 0xE00000)
-        {
-            ram[address & 0xFFFF] = value;
-            return;
-        }
-
-        throw new NotSupportedException($"Recompiled write at {address:X6} is outside RAM") { HelpLink = "owner: coverage-content-tables (2510)" };
-    }
-
     private void SetStatus(ushort value)
     {
         value &= DefinedStatusBits;
-        if (((value ^ Status) & SupervisorFlag) != 0 || (value & TraceFlag) != 0)
+        if ((value & TraceFlag) != 0)
         {
-            throw new NotSupportedException($"Recompiled status {value:X4} leaves supervisor mode or enables trace") { HelpLink = "owner: coverage-content-tables (2510)" };
+            throw new NotSupportedException($"Recompiled status {value:X4} enables trace");
+        }
+
+        if (((value ^ Status) & SupervisorFlag) != 0)
+        {
+            (AddressRegisters[7], UserStackPointer) = (UserStackPointer, AddressRegisters[7]);
         }
 
         Status = value;
+    }
+
+    private void RequireSupervisor(string instruction)
+    {
+        if ((Status & SupervisorFlag) == 0)
+        {
+            throw new NotSupportedException($"{instruction} in user mode raises a privilege violation");
+        }
     }
 
     private uint Register(int index)
