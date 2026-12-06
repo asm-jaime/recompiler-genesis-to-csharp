@@ -15,21 +15,24 @@ Main target, in order of importance
   4. Playable: rom.bin in, a C# project out that builds and plays (window, sound, pads, saves).
   5. Standalone: no Ghidra, IDA or other outside tool. Code discovery is the recompiler's own C#.
 
-What works now (2026-12-05)
+What works now (2026-12-07)
   Decoder     every 68000 instruction form; names all sampled vectors like the vector.
   Writer      one instruction becomes C# against GenesisRecompiler.Runtime.
   Runtime     RecompiledMachine with pluggable memory; GenesisMemory maps ROM, RAM and devices.
   Proof       each sampled SingleStepTests vector is written as C#, compiled in memory, run, and must equal
               the vector or refuse by name (exceptions, BCD, MOVEP, CHK, TRAP, STOP, RESET, line A/F).
               The full corpus of 317,500 vectors matched or refused by name on 2026-12-05.
+  Discovery   ROM bytes in, RoutineMap out (routines, instructions, calls, unresolved jumps), automatic, no Ghidra:
+              vectors, calls, branches, register-loaded and table jumps, pointer scan, code after routines.
+              Uncharted Waters II: 2639 routines in 0.45 s; Earthworm Jim: 977 (current.task.txt PROGRESS).
 
 What does not exist yet
-  Routine discovery (which bytes are code), routine writer (labels, calls), return fallback, Genesis hardware
+  Routine writer (labels, calls), return fallback, Genesis hardware
   (VDP, YM2612, PSG, Z80), the ROM-to-project command line, goto restructuring, naming.
   The plan and order are in texts.docs/howto.roadmap.txt.
 
 Layout
-  src/GenesisRecompiler/                   Decoding/ (InstructionDecoder), Writing/ (InstructionWriter)
+  src/GenesisRecompiler/                   Decoding/ (InstructionDecoder), Discovery/ (RoutineDiscovery), Writing/ (InstructionWriter)
   src/GenesisRecompiler.Runtime/           RecompiledMachine, GenesisMemory, IRecompiledMemory
   reference/GenesisRecompiler.Reference/   68000 interpreter, the judge; only tests use it
   tests/GenesisRecompiler.Tests/           all tests; Vectors/ holds the vector reader and helpers
