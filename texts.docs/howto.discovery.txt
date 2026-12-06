@@ -1,0 +1,44 @@
+HOW DISCOVERY FINDS THE CODE
+----------------------------
+
+A ROM is bytes; code, graphics, music and tables are mixed and nothing marks which is which. Discovery finds
+every routine entry and every instruction by itself, in C#. No Ghidra, IDA or other outside tool is needed or
+used; a Ghidra export may at most be read by hand as a cross-check.
+
+Run: new RoutineDiscovery().Discover(romBytes) -> RoutineMap.
+
+State on 2026-12-07 (task "routine discovery without Ghidra"):
+  src/GenesisRecompiler/Discovery/: RoutineDiscovery.Discover(rom bytes) -> RoutineMap (routines with
+    entry, source, instructions and calls; unresolved jumps with reason). Fully automatic, no outside tool.
+    Rules, in order:
+      vectors      reset and every exception vector, low 24 bits, only inside ROM after the 0x200 header
+      follow       branches, DBcc, BSR/JSR/JMP with static targets; a path stops at RTS/RTE/RTR, BRA, JMP, illegal
+      registers    LEA/MOVEA.L #imm into An is remembered along each path, so JSR (An) and JMP d(An) resolve
+      tables       JMP (d8,PC,Xn) or (d8,An,Xn) over BRA/JMP cases or over word offsets (move.w same table first);
+                   MOVEA.L table(PC,Xn) or table(An,Xn) then JMP/JSR (An) over long pointers, each probed as code
+      pointers     every even 32-bit value in the ROM that probes as code (below)
+      after code   right after claimed code (up to 16 bytes of 0000/4E71 padding): LINK or MOVEM.L to -(SP), probed
+      probe        a candidate is code when every path, its calls included, ends in a return or jump within 4096
+                   instructions, without illegal/line A/line F, odd or outside targets, bytes already claimed,
+                   jumps into the middle of its own instructions, or 8 printable ASCII bytes at the start
+    Tests: tests/GenesisRecompiler.Tests/RoutineDiscoveryTests.cs (7, hand-assembled). Suite: 17 tests, about 4 s.
+
+  Local comparison, Uncharted Waters II (../uncharted-waters-nh-snes-to-cs-by-unit-tests/uwnh2.bin, 2 MB), 0.45 s:
+    found      2639 entries (1 reset, 17 vectors, 2405 calls, 154 pointers, 62 after code), 130815 instructions,
+               138 unresolved (135 indirect, 3 calls into RAM at FFxxxx)
+    fast lane  3111 routines: by both 2558, only us 81, only fast lane 553
+               of the 553: 302 start inside instructions we found (the fast lane split routines at jump targets),
+               215 start 2-10 bytes after one of our instructions (mid-instruction names such as Routine000302,
+               which is junk: its first instruction sits at 0x300), 36 are real routines nobody references
+               directly (for example 0x034C04, LINK; 0x0075C4)
+    Ghidra     3927 functions, 1925 of them at 0x88xxxx-0x8Exxxx outside the 2 MB ROM (the linear export maps
+               more than the ROM); of the 2002 inside the ROM: by both 1917, only us 722, only Ghidra 85
+               (5 of them inside our code)
+  Local run, Earthworm Jim (E) (resources.games.genesis/, git-ignored, 3 MB), 0.38 s:
+    977 entries (1 reset, 5 vectors, 683 calls, 284 pointers, 4 after code), 19478 instructions, 26 unresolved
+    (all indirect). Its vector table holds 0x023F1388-style values outside the ROM; they are skipped.
+
+  Next discovery rules (from the misses above), when a later task needs them:
+    - the 135 indirect jumps of Uncharted Waters and 26 of Earthworm Jim: read their shapes, add the common ones
+    - pointers stored as words or built from base + offset (the 36 unreferenced fast lane routines)
+    - Earthworm Jim code size: 19478 instructions looks low for 3 MB; compare with a trace when the runtime plays

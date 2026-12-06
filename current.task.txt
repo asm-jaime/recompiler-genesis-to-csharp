@@ -1,73 +1,43 @@
-CURRENT TASK: routine discovery without Ghidra
-STATUS: done (2026-12-07)
+CURRENT TASK: routine writer
+STATUS: open
 
 Why
-  The old project found routine entry points in a Ghidra export (FUN_ names in uw2_linear.bin.c), then added
-  pointer-scan entries. Ghidra is a Java program run by hand; it cannot be a dependency of a C# tool that should
-  take any ROM. This project has no Ghidra dependency today, and must keep none.
-  Answer to "does C# need Ghidra": no. Ghidra only ever supplied a list of start addresses. The recompiler can
-  find them itself; a Ghidra export may at most be read as an optional cross-check, never needed to run.
+  Discovery (done 2026-12-07, texts.docs/howto.discovery.txt) gives every routine and its instructions; the
+  instruction writer turns one instruction into C#. Between them nothing yet makes a routine a C# method that runs.
+  This step turns a ROM into C# code. No Ghidra and no other outside tool: discovery and writing are both this
+  project's own C#.
 
 Scope
-  src/GenesisRecompiler/Discovery/: given ROM bytes, find every routine entry and every instruction of each.
-  1. Start from the vector table: reset (offset 4) and every exception/interrupt vector that points into ROM.
-  2. Follow code: decode with InstructionDecoder; follow branches, BSR/JSR/JMP with static targets; stop a path
-     at RTS/RTE/RTR, unconditional jumps and illegal instructions.
-  3. Jump tables: recognise the common forms (JMP (d8,PC,Xn) with a table of BRA or word offsets after it,
-     JSR/JMP through a table of long pointers) and follow their cases.
-  4. Pointer scan: even 32-bit values that point at plausible code (decodes cleanly to a return/jump without
-     running into illegal instructions or data already claimed).
-  5. Report what stays unknown: indirect jumps whose targets are not resolved, with their addresses.
-  Output: a RoutineMap (entries, instructions per routine, call graph, unresolved jumps).
+  src/GenesisRecompiler/Writing/RoutineWriter.cs: RoutineMap in, C# source out.
+  1. One class per program (name given by the caller), one method per routine: RoutineXXXXXX(), named by its entry.
+  2. Instructions in address order. A label AddressXXXXXX: only where something jumps to it; goto for jumps
+     inside the routine; plain fall-through where the next instruction follows, goto where it does not.
+  3. Calls with a static target (BSR, JSR): machine.PushLong(return address); RoutineXXXXXX();
+     machine.RequireReturn(return address). A jump to an address outside the routine is a tail call: call the
+     routine there, return.
+  4. RTS/RTR/RTE: the machine statement, then return.
+  5. Indirect jumps and calls: one generated Call(uint target) dispatcher (switch over all entries); a jump whose
+     target is an instruction of the same routine goes there through a generated switch of gotos; anything else
+     goes to machine.CallExternal(target), which refuses by name until return fallback (roadmap step 3) exists.
+  6. An instruction the instruction writer refuses (RecompilerGap) is written as a throw with the same reason,
+     so one bad instruction never stops a whole ROM from compiling.
+  Out of scope: return fallback (a callee returning elsewhere), interrupts, hardware, the project on disk.
 
-Checks (each a fast test, hand-assembled bytes, no ROM in the repository)
-  - discovery_should_start_from_the_reset_and_interrupt_vectors
-  - discovery_should_follow_branches_and_calls_but_not_fall_into_data_after_a_return
-  - discovery_should_follow_a_pc_relative_jump_table
-  - discovery_should_take_pointer_entries_only_when_they_decode_as_code
-  - discovery_should_list_indirect_jumps_it_cannot_resolve
-  - Local only, not a test: on ../uncharted-waters-nh-snes-to-cs-by-unit-tests/uwnh2.bin compare the found entries
-    with that project's 3111 fast-lane routines and its Ghidra list; write the counts (found by both, only by us,
-    only by Ghidra) into PROGRESS below. Entries only Ghidra finds are the next discovery rules to add.
-  - Local only, not a test: on resources.games.genesis/Earthworm Jim (E) [!].bin (git-ignored) write into PROGRESS
-    the number of entries, instructions and unresolved jumps. Its vector table holds values above 24 bits and
-    outside the ROM (e.g. 023F1388): the 68000 uses only the low 24 bits, and a vector outside ROM is not an entry.
+Checks (each a fast test; hand-assembled programs, no ROM in the repository)
+  Equality: each program runs on the reference interpreter (tests only) and recompiled on RecompiledMachine,
+  from the same registers and RAM, until the entry routine returns to a sentinel address; registers, status and
+  RAM must be equal.
+  - routine_writer_should_write_one_method_per_routine_with_labels_only_where_jumped
+  - recompiled_routines_should_equal_the_reference_for_a_loop_a_condition_and_a_call
+  - recompiled_routines_should_equal_the_reference_for_a_pc_relative_jump_table
+  - recompiled_routines_should_equal_the_reference_for_a_call_through_a_register
+  - recompiled_routines_should_equal_the_reference_for_a_jump_into_another_routine
+  - routine_writer_should_write_a_refused_instruction_as_a_named_throw
+  - Local only, not a test: write every routine of uwnh2.bin and of Earthworm Jim, compile the result in memory;
+    write into PROGRESS the routine count, compile errors (must be 0), refused instructions by reason, seconds.
 
 Done when
-  The checks pass, the suite stays in seconds, and the local comparison is written below.
+  The checks pass, the suite stays in seconds, both ROMs compile, and the counts are written below.
 
 PROGRESS
-  2026-12-07 Done. src/GenesisRecompiler/Discovery/: RoutineDiscovery.Discover(rom bytes) -> RoutineMap (routines with
-    entry, source, instructions and calls; unresolved jumps with reason). Fully automatic, no outside tool.
-    Rules, in order:
-      vectors      reset and every exception vector, low 24 bits, only inside ROM after the 0x200 header
-      follow       branches, DBcc, BSR/JSR/JMP with static targets; a path stops at RTS/RTE/RTR, BRA, JMP, illegal
-      registers    LEA/MOVEA.L #imm into An is remembered along each path, so JSR (An) and JMP d(An) resolve
-      tables       JMP (d8,PC,Xn) or (d8,An,Xn) over BRA/JMP cases or over word offsets (move.w same table first);
-                   MOVEA.L table(PC,Xn) or table(An,Xn) then JMP/JSR (An) over long pointers, each probed as code
-      pointers     every even 32-bit value in the ROM that probes as code (below)
-      after code   right after claimed code (up to 16 bytes of 0000/4E71 padding): LINK or MOVEM.L to -(SP), probed
-      probe        a candidate is code when every path, its calls included, ends in a return or jump within 4096
-                   instructions, without illegal/line A/line F, odd or outside targets, bytes already claimed,
-                   jumps into the middle of its own instructions, or 8 printable ASCII bytes at the start
-    Tests: tests/GenesisRecompiler.Tests/RoutineDiscoveryTests.cs (7, hand-assembled). Suite: 17 tests, about 4 s.
-
-  Local comparison, Uncharted Waters II (../uncharted-waters-nh-snes-to-cs-by-unit-tests/uwnh2.bin, 2 MB), 0.45 s:
-    found      2639 entries (1 reset, 17 vectors, 2405 calls, 154 pointers, 62 after code), 130815 instructions,
-               138 unresolved (135 indirect, 3 calls into RAM at FFxxxx)
-    fast lane  3111 routines: by both 2558, only us 81, only fast lane 553
-               of the 553: 302 start inside instructions we found (the fast lane split routines at jump targets),
-               215 start 2-10 bytes after one of our instructions (mid-instruction names such as Routine000302,
-               which is junk: its first instruction sits at 0x300), 36 are real routines nobody references
-               directly (for example 0x034C04, LINK; 0x0075C4)
-    Ghidra     3927 functions, 1925 of them at 0x88xxxx-0x8Exxxx outside the 2 MB ROM (the linear export maps
-               more than the ROM); of the 2002 inside the ROM: by both 1917, only us 722, only Ghidra 85
-               (5 of them inside our code)
-  Local run, Earthworm Jim (E) (resources.games.genesis/, git-ignored, 3 MB), 0.38 s:
-    977 entries (1 reset, 5 vectors, 683 calls, 284 pointers, 4 after code), 19478 instructions, 26 unresolved
-    (all indirect). Its vector table holds 0x023F1388-style values outside the ROM; they are skipped.
-
-  Next discovery rules (from the misses above), when a later task needs them:
-    - the 135 indirect jumps of Uncharted Waters and 26 of Earthworm Jim: read their shapes, add the common ones
-    - pointers stored as words or built from base + offset (the 36 unreferenced fast lane routines)
-    - Earthworm Jim code size: 19478 instructions looks low for 3 MB; compare with a trace when the runtime plays
+  (none yet)

@@ -24,7 +24,7 @@ What works now (2026-12-07)
               The full corpus of 317,500 vectors matched or refused by name on 2026-12-05.
   Discovery   ROM bytes in, RoutineMap out (routines, instructions, calls, unresolved jumps), automatic, no Ghidra:
               vectors, calls, branches, register-loaded and table jumps, pointer scan, code after routines.
-              Uncharted Waters II: 2639 routines in 0.45 s; Earthworm Jim: 977 (current.task.txt PROGRESS).
+              Uncharted Waters II: 2639 routines in 0.45 s; Earthworm Jim: 977 (texts.docs/howto.discovery.txt).
 
 What does not exist yet
   Routine writer (labels, calls), return fallback, Genesis hardware
