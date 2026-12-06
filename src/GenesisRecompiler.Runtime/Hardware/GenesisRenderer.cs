@@ -47,7 +47,7 @@ public sealed class GenesisRenderer
     {
         if (PlayMode is false && vdp.Line < vdp.ActiveHeight && ReadWord(vdp.Cram, address) != packed)
         {
-            throw new NotSupportedException("Active-display CRAM change; oracle step O3b owns this unobserved raster case");
+            throw new NotSupportedException("Active-display CRAM change is not supported yet");
         }
     }
 
@@ -96,7 +96,7 @@ public sealed class GenesisRenderer
         var affectsBackdrop = register == 7 || (register is 0 or 12 && (vdp.Registers[1] & 4) != 0);
         if (changed != 0 && (displayEnabled || affectsBackdrop))
         {
-            throw new NotSupportedException($"Mid-line VDP register {register} change; owner oracle thread O3b");
+            throw new NotSupportedException($"Mid-line VDP register {register} change is not supported yet");
         }
     }
 
@@ -366,7 +366,7 @@ public sealed class GenesisRenderer
         };
         if (observed is false)
         {
-            throw new NotSupportedException($"Shadow/highlight combination back={backKind} front={frontKind} sprite={spriteKind}; oracle step O3b owns this unobserved combination");
+            throw new NotSupportedException($"Shadow/highlight combination back={backKind} front={frontKind} sprite={spriteKind} is not supported yet");
         }
     }
 
@@ -403,24 +403,24 @@ public sealed class GenesisRenderer
     {
         if ((vdp.Registers[1] & 4) == 0)
         {
-            throw new NotSupportedException("Enabled Mode 4 rendering; oracle step O3b owns this unobserved mode");
+            throw new NotSupportedException("Enabled Mode 4 rendering is not supported yet");
         }
         if ((vdp.Registers[0] & 0x20) != 0)
         {
-            throw new NotSupportedException("Mode 5 left-column blanking; owner oracle thread O3b");
+            throw new NotSupportedException("Mode 5 left-column blanking is not supported yet");
         }
         if ((vdp.Registers[1] & 8) != 0)
         {
-            throw new NotSupportedException("240-line rendering; oracle step O3b owns this unobserved mode");
+            throw new NotSupportedException("240-line rendering is not supported yet");
         }
         if ((vdp.Registers[12] & 6) != 0)
         {
-            throw new NotSupportedException("Interlaced rendering; oracle step O3b owns this unobserved mode");
+            throw new NotSupportedException("Interlaced rendering is not supported yet");
         }
         if ((vdp.Registers[12] & 8) != 0 && PlayMode is false
             && (vdp.Registers[12] != 8 || (vdp.Registers[0] & 4) == 0))
         {
-            throw new NotSupportedException("Shadow/highlight rendering with unobserved video mode; oracle step O3b owns this mode");
+            throw new NotSupportedException("Shadow/highlight rendering with unobserved video mode is not supported yet");
         }
     }
 
@@ -434,7 +434,7 @@ public sealed class GenesisRenderer
         var scrollAddress = ((vdp.Registers[13] & 0x3F) << 10) + (line & horizontalMask) * 4;
         if ((ReadWord(vdp.Vram, scrollAddress) & 15) != 0)
         {
-            throw new NotSupportedException("Partial window with plane A fine horizontal scroll; owner oracle thread O3b");
+            throw new NotSupportedException("Partial window with plane A fine horizontal scroll is not supported yet");
         }
     }
 
@@ -481,7 +481,7 @@ public sealed class GenesisRenderer
             0 => 32,
             1 => 64,
             3 => 128,
-            _ => throw new NotSupportedException("Invalid plane size 2; oracle step O3b owns this unobserved mode")
+            _ => throw new NotSupportedException("Invalid plane size 2 is not supported yet")
         };
     }
 

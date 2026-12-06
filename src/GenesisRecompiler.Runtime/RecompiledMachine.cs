@@ -711,6 +711,19 @@ public sealed class RecompiledMachine
         ExternalRoutines.Call(this, target);
     }
 
+    public bool HoldsCopy(uint ramAddress, uint romAddress, uint length)
+    {
+        for (var offset = 0u; offset < length; offset++)
+        {
+            if (ReadMemory(ramAddress + offset, RecompiledSize.Byte) != ReadMemory(romAddress + offset, RecompiledSize.Byte))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     public void ResumeAt(uint address)
     {
         resumeAddress = address;

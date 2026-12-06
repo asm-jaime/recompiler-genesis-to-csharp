@@ -1,4 +1,5 @@
 using FluentAssertions;
+using GenesisRecompiler.Runtime.Hardware;
 using GenesisRecompiler.Tests.Programs;
 
 namespace GenesisRecompiler.Tests;
@@ -41,5 +42,24 @@ public sealed class GenesisConsoleTests
         // Assert
         var count = (console.Bus.Ram[0] << 24) | (console.Bus.Ram[1] << 16) | (console.Bus.Ram[2] << 8) | console.Bus.Ram[3];
         count.Should().Be(9);
+    }
+
+    [Test]
+    public void genesis_console_should_read_pressed_buttons_through_the_controller_port()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x00, 0x00FFFE00)
+            .Long(0x04, 0x00000200)
+            .Words(0x200, 0x13FC, 0x0040, 0x00A1, 0x0009, 0x13FC, 0x0040, 0x00A1, 0x0003, 0x4E71)
+            .Words(0x212, 0x13F9, 0x00A1, 0x0003, 0x00FF, 0x0000)
+            .Words(0x21C, 0x13FC, 0x0000, 0x00A1, 0x0003, 0x4E71)
+            .Words(0x226, 0x13F9, 0x00A1, 0x0003, 0x00FF, 0x0001, 0x60FE);
+
+        // Act
+        var console = new ConsoleProgram().RunFrames(rom.Bytes, 2, GenesisButtons.Start | GenesisButtons.B | GenesisButtons.Right);
+
+        // Assert
+        (console.Bus.Ram[0], console.Bus.Ram[1]).Should().Be(((byte)0x67, (byte)0x13));
     }
 }

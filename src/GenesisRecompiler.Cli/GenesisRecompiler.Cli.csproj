@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>genesis-recompile</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\GenesisRecompiler\GenesisRecompiler.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\GenesisRecompiler.Runtime\**\*.cs" Exclude="..\GenesisRecompiler.Runtime\obj\**;..\GenesisRecompiler.Runtime\bin\**" LogicalName="Runtime/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\GenesisRecompiler.Host\**\*.cs" Exclude="..\GenesisRecompiler.Host\obj\**;..\GenesisRecompiler.Host\bin\**" LogicalName="Host/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

@@ -54,7 +54,6 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
 
     public double FramesPerSecond => (double)Bus.Region.MasterClock / MasterCyclesPerFrame;
 
-    public GamePads Pads { get; } = new();
 
     public GenesisRenderer Renderer { get; }
 
@@ -84,8 +83,8 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
 
     public void SetButtons(GenesisButtons first, GenesisButtons second)
     {
-        Pads.First = first;
-        Pads.Second = second;
+        Bus.Controllers.First = first;
+        Bus.Controllers.Second = second;
     }
 
     public void Instruction(RecompiledMachine executing, uint address)

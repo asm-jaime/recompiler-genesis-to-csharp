@@ -28,6 +28,7 @@ public sealed class DiscoveryRun
     private readonly Queue<uint> pending = new();
     private readonly List<UnresolvedJump> unresolved = [];
     private readonly Queue<PushedAddress> pushed = new();
+    private readonly SortedDictionary<uint, uint> copiedToRam = [];
 
     public DiscoveryRun(RomImage rom)
     {
@@ -51,7 +52,30 @@ public sealed class DiscoveryRun
         ScanAfterRoutines();
         var ordered = routines.Values.OrderBy(routine => routine.Entry).ToList();
         var jumps = unresolved.Distinct().OrderBy(jump => jump.Address).ThenBy(jump => jump.Routine).ToList();
-        return new RoutineMap(ordered, jumps);
+        return new RoutineMap(ordered, jumps, RamCopies());
+    }
+
+    private List<RamCopy> RamCopies()
+    {
+        var copies = new List<RamCopy>();
+        foreach (var (ramAddress, romAddress) in copiedToRam)
+        {
+            if (routines.TryGetValue(romAddress, out var routine) is false)
+            {
+                continue;
+            }
+
+            var instructions = routine.Instructions.ToDictionary(instruction => instruction.Address);
+            var end = romAddress;
+            while (instructions.TryGetValue(end, out var instruction))
+            {
+                end = instruction.Next;
+            }
+
+            copies.Add(new RamCopy(ramAddress, romAddress, end - romAddress));
+        }
+
+        return copies;
     }
 
     private void ScanPointers()
@@ -139,7 +163,7 @@ public sealed class DiscoveryRun
             var alreadyCode = candidate.ProgramRelative && claims.IsInstructionStart(candidate.Address);
             if (sources.ContainsKey(candidate.Address) is false && (alreadyCode || probe.LooksLikeCode(candidate.Address)))
             {
-                AddEntry(candidate.Address, EntrySource.Pushed);
+                AddEntry(candidate.Address, candidate.Source);
             }
         }
     }
@@ -213,6 +237,7 @@ public sealed class DiscoveryRun
                 return true;
             default:
                 RememberPushedAddress(instruction);
+                RememberCopyToRam(instruction, path.Registers);
                 return true;
         }
     }
@@ -221,15 +246,33 @@ public sealed class DiscoveryRun
     {
         var pushedAddress = instruction switch
         {
-            { Operation: Operation.PushEffectiveAddress, Source: { Mode: AddressingMode.ProgramDisplacement } relative } => new PushedAddress(relative.Value & RomImage.AddressMask, true),
-            { Operation: Operation.PushEffectiveAddress, Source: { Mode: AddressingMode.AbsoluteLong } absolute } => new PushedAddress(absolute.Value & RomImage.AddressMask, false),
-            { Operation: Operation.Move, Size: OperandSize.Long, Source: { Mode: AddressingMode.Immediate } immediate, Destination: { Mode: AddressingMode.PreDecrement, Register: StackRegister } } => new PushedAddress(immediate.Value, false),
+            { Operation: Operation.PushEffectiveAddress, Source: { Mode: AddressingMode.ProgramDisplacement } relative } => new PushedAddress(relative.Value & RomImage.AddressMask, true, EntrySource.Pushed),
+            { Operation: Operation.PushEffectiveAddress, Source: { Mode: AddressingMode.AbsoluteLong } absolute } => new PushedAddress(absolute.Value & RomImage.AddressMask, false, EntrySource.Pushed),
+            { Operation: Operation.Move, Size: OperandSize.Long, Source: { Mode: AddressingMode.Immediate } immediate, Destination: { Mode: AddressingMode.PreDecrement, Register: StackRegister } } => new PushedAddress(immediate.Value, false, EntrySource.Pushed),
             _ => null
         };
         if (pushedAddress is not null && rom.IsCodeAddress(pushedAddress.Address))
         {
             pushed.Enqueue(pushedAddress);
         }
+    }
+
+    private void RememberCopyToRam(Instruction instruction, AddressRegisterValues registers)
+    {
+        if (instruction is not { Operation: Operation.Move, Source: { Mode: AddressingMode.PostIncrement } source, Destination: { Mode: AddressingMode.PostIncrement or AddressingMode.Indirect } destination })
+        {
+            return;
+        }
+
+        var romAddress = registers.Value(source.Register);
+        var ramAddress = registers.Value(destination.Register);
+        if (romAddress is null || ramAddress is null || rom.IsCodeAddress(romAddress.Value) is false || ramAddress.Value < RomImage.WorkRamStart)
+        {
+            return;
+        }
+
+        copiedToRam.TryAdd(ramAddress.Value, romAddress.Value);
+        pushed.Enqueue(new PushedAddress(romAddress.Value, false, EntrySource.Copied));
     }
 
     private void Indirect(RoutinePath path, IReadOnlyList<Instruction> before, Action<RoutinePath, uint> follow)
@@ -296,7 +339,7 @@ public sealed class DiscoveryRun
         return instruction;
     }
 
-    private sealed record PushedAddress(uint Address, bool ProgramRelative);
+    private sealed record PushedAddress(uint Address, bool ProgramRelative, EntrySource Source);
 
     private sealed record PendingPath(uint Address, List<Instruction> History, AddressRegisterValues Registers);
 

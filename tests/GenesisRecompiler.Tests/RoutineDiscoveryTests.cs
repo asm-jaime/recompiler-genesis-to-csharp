@@ -207,6 +207,24 @@ public sealed class RoutineDiscoveryTests
     }
 
     [Test]
+    public void discovery_should_take_a_routine_copied_into_ram_as_an_entry()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x00000200)
+            .Words(0x200, 0x207C, 0x00FF, 0xF000, 0x227C, 0x0000, 0x0300, 0x20D9, 0x3091, 0x4EB9, 0x00FF, 0xF000, 0x60FE)
+            .Words(0x300, 0x7005, 0x4E75);
+
+        // Act
+        var map = new RoutineDiscovery().Discover(rom.Bytes);
+
+        // Assert
+        map.Entries.Should().Equal(0x200u, 0x300u);
+        map.Routine(0x300).Source.Should().Be(EntrySource.Copied);
+        map.RamCopies.Should().Equal(new RamCopy(0xFFF000, 0x300, 4));
+    }
+
+    [Test]
     public void discovery_should_list_indirect_jumps_it_cannot_resolve()
     {
         // Arrange

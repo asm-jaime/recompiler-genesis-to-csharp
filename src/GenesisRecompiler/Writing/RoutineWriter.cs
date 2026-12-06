@@ -112,6 +112,13 @@ public sealed class RoutineWriter
             source.Append($"{StatementIndent}        return;\n");
         }
 
+        foreach (var copy in map.RamCopies)
+        {
+            source.Append($"{StatementIndent}    case 0x{copy.RamAddress:X} when machine.HoldsCopy(0x{copy.RamAddress:X}, 0x{copy.RomAddress:X}, 0x{copy.Length:X}):\n");
+            source.Append($"{StatementIndent}        Routine{copy.RomAddress:X6}();\n");
+            source.Append($"{StatementIndent}        return;\n");
+        }
+
         source.Append($"{StatementIndent}}}\n\n");
         source.Append($"{StatementIndent}machine.CallExternal(target);\n");
         source.Append($"{MethodIndent}}}\n");

@@ -40,6 +40,7 @@ public sealed class GenesisBus : IZ80Bus
     public GenesisVdp Vdp { get; } = new();
     public GenesisYm2612 Ym2612 { get; } = new();
     public GenesisPsg Psg { get; } = new();
+    public ControllerPorts Controllers { get; } = new();
     private bool soundWordWriting;
 
     public bool Z80Running => resetReleased && busRequested is false;
@@ -106,6 +107,10 @@ public sealed class GenesisBus : IZ80Bus
         if (address is VersionRegister)
         {
             return Region.VersionRegister;
+        }
+        if (address is >= ControllerPorts.FirstRegister and < ControllerPorts.RegisterEnd)
+        {
+            return Controllers.Read(address);
         }
         if ((address & 0xFFFF00) == 0xA11100)
         {
@@ -207,6 +212,11 @@ public sealed class GenesisBus : IZ80Bus
                 }
                 WriteMemory((ushort)(address & 0x7FFF), value);
             }
+            return;
+        }
+        if (address is >= ControllerPorts.FirstRegister and < ControllerPorts.RegisterEnd)
+        {
+            Controllers.Write(address, value);
             return;
         }
         if ((address & 0xFFFF00) == 0xA11100 && (address & 1) == 0)
@@ -339,7 +349,7 @@ public sealed class GenesisBus : IZ80Bus
     {
         if (kind is M68000AccessKind.ReadModifyWrite)
         {
-            throw new NotSupportedException("TAS memory writeback on the Genesis bus is unobserved in uwnh2.bin; owner: oracle thread O3");
+            throw new NotSupportedException("TAS memory writeback on the Genesis bus is not supported yet");
         }
     }
 

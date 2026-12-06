@@ -10,6 +10,7 @@ public enum EntrySource
     Pointer,
     AfterRoutine,
     Pushed,
+    Copied,
 }
 
 public enum UnresolvedReason
@@ -22,7 +23,9 @@ public sealed record UnresolvedJump(uint Address, uint Routine, UnresolvedReason
 
 public sealed record Routine(uint Entry, EntrySource Source, IReadOnlyList<Instruction> Instructions, IReadOnlyList<uint> Calls, IReadOnlyList<uint> JumpTargets);
 
-public sealed class RoutineMap(IReadOnlyList<Routine> routines, IReadOnlyList<UnresolvedJump> unresolvedJumps)
+public sealed record RamCopy(uint RamAddress, uint RomAddress, uint Length);
+
+public sealed class RoutineMap(IReadOnlyList<Routine> routines, IReadOnlyList<UnresolvedJump> unresolvedJumps, IReadOnlyList<RamCopy> ramCopies)
 {
     private readonly Dictionary<uint, Routine> routinesByEntry = routines.ToDictionary(routine => routine.Entry);
 
@@ -31,6 +34,8 @@ public sealed class RoutineMap(IReadOnlyList<Routine> routines, IReadOnlyList<Un
     public IReadOnlyList<uint> Entries { get; } = routines.Select(routine => routine.Entry).ToList();
 
     public IReadOnlyList<UnresolvedJump> UnresolvedJumps => unresolvedJumps;
+
+    public IReadOnlyList<RamCopy> RamCopies => ramCopies;
 
     public Routine Routine(uint entry)
     {

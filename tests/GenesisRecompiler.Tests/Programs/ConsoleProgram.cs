@@ -7,11 +7,12 @@ namespace GenesisRecompiler.Tests.Programs;
 
 public sealed class ConsoleProgram
 {
-    public GenesisConsole RunFrames(byte[] rom, int frames)
+    public GenesisConsole RunFrames(byte[] rom, int frames, GenesisButtons buttons = GenesisButtons.None)
     {
         var source = new RoutineWriter().Write(new RoutineDiscovery().Discover(rom), "RecompiledProgram");
         var program = new InMemoryCompiler().Compile(source).GetType("RecompiledProgram")!;
         var console = new GenesisConsole(rom, machine => (IRecompiledProgram)Activator.CreateInstance(program, machine)!);
+        console.SetButtons(buttons, GenesisButtons.None);
         console.FrameCompleted = () =>
         {
             if (console.Frames >= frames)

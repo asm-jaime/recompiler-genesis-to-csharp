@@ -169,6 +169,23 @@ public sealed class RoutineWriterTests
     }
 
     [Test]
+    public void recompiled_routines_should_equal_the_reference_when_a_routine_copied_into_ram_is_called()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x00000200)
+            .Words(0x200, 0x207C, 0x00FF, 0xF000, 0x227C, 0x0000, 0x0300, 0x20D9, 0x3091, 0x4EB9, 0x00FF, 0xF000, 0x7204, 0x4E75)
+            .Words(0x300, 0x7005, 0x4E75);
+
+        // Act
+        var outcome = new ProgramComparison().Run(rom.Bytes);
+
+        // Assert
+        outcome.Difference.Should().BeNull();
+        (outcome.Registers[0], outcome.Registers[1]).Should().Be((5u, 4u));
+    }
+
+    [Test]
     public void recompiled_routines_should_equal_the_reference_when_routines_switch_stacks()
     {
         // Arrange

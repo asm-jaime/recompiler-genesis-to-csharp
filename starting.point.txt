@@ -30,16 +30,23 @@ What works now (2026-12-07)
               ROMs above become C# that compiles with 0 errors (UW II 17.6 MB in 12 s); not yet run as a game.
   Returns     A callee returning somewhere else (caller's caller, pushed address, stack switch) continues
               through Run/Resume at recompiled resume points, equal to the reference interpreter.
+              Code copied from ROM into RAM runs as its ROM routine while the RAM bytes equal the ROM bytes.
+  Hardware    GenesisConsole in the runtime: VDP and renderer, YM2612, PSG, Z80, controller ports, SRAM, audio,
+              interrupts and frame timing, NTSC or PAL from the ROM header.
+  Host        GenesisRecompiler.Host: SDL2 window, sound and pads, input settings, button scripts writing PNGs.
+  Project     genesis-recompile ROM_FILE OUTPUT_FOLDER [NAME] writes a stand-alone C# project (its own copy of
+              Runtime and Host). Earthworm Jim and Uncharted Waters II both build and run to gameplay / menus.
 
 What does not exist yet
-  Genesis hardware
-  (VDP, YM2612, PSG, Z80), the ROM-to-project command line, goto restructuring, naming.
+  Instructions the runtime refuses (TRAP, BCD, MOVEP, ...) when a game reaches them, goto restructuring, naming.
   The plan and order are in texts.docs/howto.roadmap.txt.
 
 Layout
   src/GenesisRecompiler/                   Decoding/ (InstructionDecoder), Discovery/ (RoutineDiscovery),
                                            Writing/ (InstructionWriter, RoutineWriter)
-  src/GenesisRecompiler.Runtime/           RecompiledMachine, GenesisMemory, IRecompiledMemory
+  src/GenesisRecompiler.Runtime/           RecompiledMachine, GenesisMemory, IRecompiledMemory, Hardware/
+  src/GenesisRecompiler.Host/              SDL2 window, sound, pads, button scripts (GameHost)
+  src/GenesisRecompiler.Cli/               genesis-recompile: ROM in, stand-alone project out (Writing/ProjectWriter)
   reference/GenesisRecompiler.Reference/   68000 interpreter, the judge; only tests use it
   tests/GenesisRecompiler.Tests/           all tests; Vectors/ holds the vector reader and helpers
   fixtures/m68000/                         2540 sampled vectors and their provenance
@@ -47,7 +54,9 @@ Layout
   current.task.txt                         the task in front of us
 
 Run
-  dotnet test tests/GenesisRecompiler.Tests        about 4 seconds; must stay in seconds
+  dotnet test tests/GenesisRecompiler.Tests        about 7 seconds; must stay in seconds
+  dotnet run --project src/GenesisRecompiler.Cli -- GAME.bin OUT      then: dotnet run -c Release --project OUT -- GAME.bin
+  dotnet OUT/bin/Release/net10.0/NAME.dll --script SCRIPT SHOTS GAME.bin   windowless, PNG shots (wait/press/shot)
 
 Where it came from
   Copied from ../uncharted-waters-nh-snes-to-cs-by-unit-tests (branch fast-lane): the reference interpreter
