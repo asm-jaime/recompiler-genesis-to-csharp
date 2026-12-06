@@ -65,6 +65,7 @@ public sealed class RecompiledMachine
     private const ushort DefinedStatusBits = 0xA71F;
 
     private readonly IRecompiledMemory memory;
+    private uint resumeAddress;
 
     public RecompiledMachine(IRecompiledMemory memory)
     {
@@ -710,11 +711,23 @@ public sealed class RecompiledMachine
         ExternalRoutines.Call(this, target);
     }
 
+    public void ResumeAt(uint address)
+    {
+        resumeAddress = address;
+    }
+
+    public uint TakeResumeAddress()
+    {
+        var address = resumeAddress;
+        resumeAddress = 0;
+        return address;
+    }
+
     public void RequireReturn(uint expected)
     {
         if ((ReturnedTo & 0xFFFFFF) != expected)
         {
-            throw new NotSupportedException($"Recompiled callee returned to {ReturnedTo:X6}, not {expected:X6}");
+            throw new RecompiledReturnElsewhere(ReturnedTo & 0xFFFFFF, expected);
         }
     }
 

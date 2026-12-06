@@ -23,12 +23,9 @@ public sealed class ProgramComparison
 
     public ProgramOutcome Run(byte[] rom)
     {
-        var entry = (uint)((rom[4] << 24) | (rom[5] << 16) | (rom[6] << 8) | rom[7]);
-        var map = new RoutineDiscovery().Discover(rom);
-        var source = new RoutineWriter().Write(map, "RecompiledProgram");
-        var expected = Reference(rom, entry);
+        var expected = Reference(rom, Entry(rom));
         var memory = new ProgramRuntimeMemory(rom);
-        var actual = Recompiled(source, memory, entry);
+        var actual = Recompiled(rom, memory);
         for (var index = 0; index < RegisterCount; index++)
         {
             if (actual[index] != expected.Registers[index])
@@ -77,8 +74,20 @@ public sealed class ProgramComparison
         return (processor.Snapshot(), bus);
     }
 
-    private uint[] Recompiled(string source, ProgramRuntimeMemory memory, uint entry)
+    public uint[] Recompiled(byte[] rom)
     {
+        return Recompiled(rom, new ProgramRuntimeMemory(rom));
+    }
+
+    private uint Entry(byte[] rom)
+    {
+        return (uint)((rom[4] << 24) | (rom[5] << 16) | (rom[6] << 8) | rom[7]);
+    }
+
+    private uint[] Recompiled(byte[] rom, ProgramRuntimeMemory memory)
+    {
+        var entry = Entry(rom);
+        var source = new RoutineWriter().Write(new RoutineDiscovery().Discover(rom), "RecompiledProgram");
         var program = new InMemoryCompiler().Compile(source).GetType("RecompiledProgram")!;
         var machine = new RecompiledMachine(memory) { Status = SupervisorStatus };
         machine.AddressRegisters[7] = StackTop;
@@ -86,7 +95,7 @@ public sealed class ProgramComparison
         var instance = Activator.CreateInstance(program, machine);
         try
         {
-            program.GetMethod("Call")!.Invoke(instance, [entry]);
+            program.GetMethod("Run")!.Invoke(instance, [entry, Sentinel]);
         }
         catch (TargetInvocationException failure)
         {

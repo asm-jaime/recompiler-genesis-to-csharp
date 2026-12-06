@@ -100,6 +100,74 @@ public sealed class RoutineWriterTests
     }
 
     [Test]
+    public void recompiled_routines_should_equal_the_reference_when_a_callee_returns_to_its_callers_caller()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x00000200)
+            .Words(0x200, 0x6100, 0x000E, 0x7405, 0x4E75)
+            .Words(0x210, 0x7001, 0x6100, 0x000C, 0x7202, 0x4E75)
+            .Words(0x220, 0x588F, 0x4E75);
+
+        // Act
+        var outcome = new ProgramComparison().Run(rom.Bytes);
+
+        // Assert
+        outcome.Difference.Should().BeNull();
+        (outcome.Registers[0], outcome.Registers[1], outcome.Registers[2]).Should().Be((1u, 0u, 5u));
+    }
+
+    [Test]
+    public void recompiled_routines_should_equal_the_reference_when_an_address_is_pushed_and_returned_to()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x00000200)
+            .Words(0x200, 0x6100, 0x000E, 0x7804, 0x4E75)
+            .Words(0x210, 0x487A, 0x0006, 0x4E75, 0x4AFC, 0x7603, 0x4E75);
+
+        // Act
+        var outcome = new ProgramComparison().Run(rom.Bytes);
+
+        // Assert
+        outcome.Difference.Should().BeNull();
+        (outcome.Registers[3], outcome.Registers[4]).Should().Be((3u, 4u));
+    }
+
+    [Test]
+    public void recompiled_routines_should_equal_the_reference_when_routines_switch_stacks()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x00000200)
+            .Words(0x200, 0x6100, 0x000E, 0x7A07, 0x4E75)
+            .Words(0x210, 0x23CF, 0x00FF, 0x0000, 0x2E7C, 0x00FF, 0x8000, 0x2F3C, 0x0000, 0x0230, 0x4E75)
+            .Words(0x230, 0x7C06, 0x2E79, 0x00FF, 0x0000, 0x4E75);
+
+        // Act
+        var outcome = new ProgramComparison().Run(rom.Bytes);
+
+        // Assert
+        outcome.Difference.Should().BeNull();
+        (outcome.Registers[5], outcome.Registers[6]).Should().Be((7u, 6u));
+    }
+
+    [Test]
+    public void recompiled_routines_should_refuse_by_name_a_return_to_an_address_without_code()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x00000200)
+            .Words(0x200, 0x2F3C, 0x00FF, 0x0100, 0x4E75);
+
+        // Act
+        var run = () => new ProgramComparison().Recompiled(rom.Bytes);
+
+        // Assert
+        run.Should().Throw<NotSupportedException>().WithMessage("*FF0100*");
+    }
+
+    [Test]
     public void routine_writer_should_write_a_refused_instruction_as_a_named_throw()
     {
         // Arrange

@@ -9,6 +9,7 @@ public enum EntrySource
     Call,
     Pointer,
     AfterRoutine,
+    Pushed,
 }
 
 public enum UnresolvedReason

@@ -6,7 +6,7 @@ Order matters: each step is proven before the next one builds on it.
 1. Routine discovery without Ghidra                    done 2026-12-07, texts.docs/howto.discovery.txt
 2. Routine writer, done 2026-12-07: a routine becomes one C# method with labels and calls. Proof: small hand-assembled programs
    run recompiled and on the reference interpreter end in the same registers and memory.
-3. Return fallback: when a routine does not return to its caller (stack tricks, push-address-then-RTS, task
+3. Return fallback, done 2026-12-07: when a routine does not return to its caller (stack tricks, push-address-then-RTS, task
    switches), continue through a dispatcher instead of failing. Proof: hand-assembled programs using each trick.
 4. Missing instructions in the runtime: ABCD, SBCD, NBCD, MOVEP, CHK, TRAP/TRAPV, exception processing.
    Proof: the sampled vectors of each family change from "refused" to "match".

@@ -136,6 +136,23 @@ public sealed class RoutineDiscoveryTests
     }
 
     [Test]
+    public void discovery_should_take_pushed_code_addresses_as_entries()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x00000200)
+            .Words(0x200, 0x6100, 0x000E, 0x7804, 0x4E75)
+            .Words(0x210, 0x487A, 0x0006, 0x4E75, 0x4AFC, 0x7603, 0x4E75);
+
+        // Act
+        var map = new RoutineDiscovery().Discover(rom.Bytes);
+
+        // Assert
+        map.Entries.Should().Equal(0x200u, 0x210u, 0x218u);
+        map.Routine(0x218).Source.Should().Be(EntrySource.Pushed);
+    }
+
+    [Test]
     public void discovery_should_list_indirect_jumps_it_cannot_resolve()
     {
         // Arrange

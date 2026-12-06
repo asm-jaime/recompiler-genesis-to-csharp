@@ -8,6 +8,7 @@ public sealed class DiscoveryRun
     private const uint FirstExceptionVector = 0x08;
     private const uint VectorTableEnd = 0x100;
     private const int HistoryLength = 64;
+    private const int StackRegister = 7;
     private const uint MaximumPadding = 16;
     private const ushort LinkMask = 0xFFF8;
     private const ushort Link = 0x4E50;
@@ -26,6 +27,7 @@ public sealed class DiscoveryRun
     private readonly Dictionary<uint, EntrySource> sources = [];
     private readonly Queue<uint> pending = new();
     private readonly List<UnresolvedJump> unresolved = [];
+    private readonly Queue<PushedAddress> pushed = new();
 
     public DiscoveryRun(RomImage rom)
     {
@@ -124,10 +126,21 @@ public sealed class DiscoveryRun
 
     private void Drain()
     {
-        while (pending.Count > 0)
+        while (pending.Count > 0 || pushed.Count > 0)
         {
-            var entry = pending.Dequeue();
-            routines[entry] = Follow(entry);
+            if (pending.Count > 0)
+            {
+                var entry = pending.Dequeue();
+                routines[entry] = Follow(entry);
+                continue;
+            }
+
+            var candidate = pushed.Dequeue();
+            var alreadyCode = candidate.ProgramRelative && claims.IsInstructionStart(candidate.Address);
+            if (sources.ContainsKey(candidate.Address) is false && (alreadyCode || probe.LooksLikeCode(candidate.Address)))
+            {
+                AddEntry(candidate.Address, EntrySource.Pushed);
+            }
         }
     }
 
@@ -198,7 +211,23 @@ public sealed class DiscoveryRun
                 Indirect(path, before, Call);
                 return true;
             default:
+                RememberPushedAddress(instruction);
                 return true;
+        }
+    }
+
+    private void RememberPushedAddress(Instruction instruction)
+    {
+        var pushedAddress = instruction switch
+        {
+            { Operation: Operation.PushEffectiveAddress, Source: { Mode: AddressingMode.ProgramDisplacement } relative } => new PushedAddress(relative.Value & RomImage.AddressMask, true),
+            { Operation: Operation.PushEffectiveAddress, Source: { Mode: AddressingMode.AbsoluteLong } absolute } => new PushedAddress(absolute.Value & RomImage.AddressMask, false),
+            { Operation: Operation.Move, Size: OperandSize.Long, Source: { Mode: AddressingMode.Immediate } immediate, Destination: { Mode: AddressingMode.PreDecrement, Register: StackRegister } } => new PushedAddress(immediate.Value, false),
+            _ => null
+        };
+        if (pushedAddress is not null && rom.IsCodeAddress(pushedAddress.Address))
+        {
+            pushed.Enqueue(pushedAddress);
         }
     }
 
@@ -265,6 +294,8 @@ public sealed class DiscoveryRun
         decoded[address] = instruction;
         return instruction;
     }
+
+    private sealed record PushedAddress(uint Address, bool ProgramRelative);
 
     private sealed record PendingPath(uint Address, List<Instruction> History, AddressRegisterValues Registers);
 
