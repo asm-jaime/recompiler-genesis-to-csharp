@@ -1,0 +1,32 @@
+using GenesisRecompiler.Discovery;
+using GenesisRecompiler.Runtime;
+using GenesisRecompiler.Runtime.Hardware;
+using GenesisRecompiler.Writing;
+
+namespace GenesisRecompiler.Tests.Programs;
+
+public sealed class ConsoleProgram
+{
+    public GenesisConsole RunFrames(byte[] rom, int frames)
+    {
+        var source = new RoutineWriter().Write(new RoutineDiscovery().Discover(rom), "RecompiledProgram");
+        var program = new InMemoryCompiler().Compile(source).GetType("RecompiledProgram")!;
+        var console = new GenesisConsole(rom, machine => (IRecompiledProgram)Activator.CreateInstance(program, machine)!);
+        console.FrameCompleted = () =>
+        {
+            if (console.Frames >= frames)
+            {
+                throw new OperationCanceledException();
+            }
+        };
+        try
+        {
+            console.Run();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        return console;
+    }
+}
