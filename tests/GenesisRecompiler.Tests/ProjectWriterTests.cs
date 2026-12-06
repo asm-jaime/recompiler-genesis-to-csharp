@@ -38,4 +38,25 @@ public sealed class ProjectWriterTests
         errors.Should().BeEmpty();
         Directory.Delete(outputFolder, true);
     }
+
+    [Test]
+    public void project_writer_should_write_play_and_release_commands_for_the_game()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x00, 0x00FFFE00)
+            .Long(0x04, 0x00000200)
+            .Words(0x150, 0x5445, 0x5354, 0x2047, 0x414D, 0x4520, 0x2020)
+            .Words(0x200, 0x60FE);
+        var outputFolder = Directory.CreateTempSubdirectory("genesis-project-").FullName;
+
+        // Act
+        var project = new ProjectWriter().Write(rom.Bytes, outputFolder, null, new Dictionary<string, string>());
+
+        // Assert
+        project.Files.Should().Contain(["command.play.sh", "command.play.ps1", "command.release.sh"]);
+        File.ReadAllText(Path.Combine(outputFolder, "command.play.sh")).Should().Contain("--project TestGame.csproj");
+        File.ReadAllText(Path.Combine(outputFolder, "command.release.sh")).Should().Contain("TestGame.exe");
+        Directory.Delete(outputFolder, true);
+    }
 }

@@ -59,4 +59,9 @@ PROGRESS
   - Local, Uncharted Waters II: 2720 routines; release build in 15 s; intro (SEGA, KOEI, ship, title), Start opens
     New Game / Continue, C reaches character select. Before the RAM copy fix it stopped at frame 13 on a call to
     0xFFF000 (10 bytes copied from 0x35E).
+  - Generated projects also get command.play.sh, command.play.ps1 and command.release.sh (self-contained publish,
+    SDL2.dll, play.bat, rom.bin; target from command.release.settings). Check:
+    project_writer_should_write_play_and_release_commands_for_the_game.
+  - Earthworm Jim generated to ../earthworm-jim-as-csharp and released (win-x64) to the games machine at
+    D:/buff.game/earthworm-jim-as-csharp; the button script there reaches the first level.
   - Left: the user plays both in the window; scope 5 when a game reaches TRAP, BCD or MOVEP.

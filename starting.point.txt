@@ -57,6 +57,10 @@ Run
   dotnet test tests/GenesisRecompiler.Tests        about 7 seconds; must stay in seconds
   dotnet run --project src/GenesisRecompiler.Cli -- GAME.bin OUT      then: dotnet run -c Release --project OUT -- GAME.bin
   dotnet OUT/bin/Release/net10.0/NAME.dll --script SCRIPT SHOTS GAME.bin   windowless, PNG shots (wait/press/shot)
+  In the generated project: command.play.sh (or .ps1) plays rom.bin from its folder; command.release.sh publishes
+  a self-contained build with SDL2.dll, play.bat and rom.bin to a folder or an ssh target set in
+  command.release.settings (target_host, target_folder; both gitignored there).
+  Earthworm Jim: ../earthworm-jim-as-csharp, released to the games machine D:/buff.game/earthworm-jim-as-csharp.
 
 Where it came from
   Copied from ../uncharted-waters-nh-snes-to-cs-by-unit-tests (branch fast-lane): the reference interpreter

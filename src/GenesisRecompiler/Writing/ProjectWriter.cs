@@ -25,8 +25,13 @@ public sealed class ProjectWriter
             [$"Recompiled/{ProgramClass}.cs"] = new RoutineWriter().Write(map, ProgramClass),
             ["Usings.cs"] = UsingsFile(),
             ["Directory.Build.props"] = "<Project>\n</Project>\n",
-            [".gitignore"] = "bin/\nobj/\n*.bin\n*.sram\ncrash.txt\n",
+            [".gitignore"] = "bin/\nobj/\nartifacts/\n*.bin\n*.sram\ncrash.txt\ninput.settings\ncommand.release.settings\n",
         };
+        foreach (var (path, content) in new ProjectCommands(projectName, title).Files())
+        {
+            files[path] = content;
+        }
+
         foreach (var (path, content) in supportFiles)
         {
             files[path] = content;
@@ -37,6 +42,10 @@ public sealed class ProjectWriter
             var fullPath = Path.Combine(outputFolder, path);
             Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
             File.WriteAllText(fullPath, content);
+            if (fullPath.EndsWith(".sh") && OperatingSystem.IsWindows() is false)
+            {
+                File.SetUnixFileMode(fullPath, File.GetUnixFileMode(fullPath) | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
+            }
         }
 
         return new WrittenProject(Path.Combine(outputFolder, $"{projectName}.csproj"), projectName, title, map.Routines.Count, files.Keys.Order().ToList());
@@ -94,7 +103,7 @@ public sealed class ProjectWriter
                 <ImplicitUsings>disable</ImplicitUsings>
                 <Nullable>enable</Nullable>
                 <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-                <NoWarn>CS0162;CS0164;CS8321</NoWarn>
+                <NoWarn>CS0162;CS0164;CS1522;CS8321</NoWarn>
                 <ServerGarbageCollection>false</ServerGarbageCollection>
                 <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
               </PropertyGroup>
