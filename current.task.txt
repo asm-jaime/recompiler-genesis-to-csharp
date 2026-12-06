@@ -1,51 +1,42 @@
-CURRENT TASK: return fallback
-STATUS: done (2026-12-07)
+CURRENT TASK: first playable: any ROM in, a stand-alone C# project out that plays
+STATUS: open
 
 Why
-  A recompiled call is a C# call: machine.PushLong(return); RoutineX(); machine.RequireReturn(return). Real
-  68000 code does not always come back where it was called from: a callee drops its return address and returns to
-  its caller's caller, code pushes an address and runs RTS to jump there, a task switch loads another stack and
-  returns into another task. Today RequireReturn throws and the program stops. Whole games use these tricks, so no
-  game runs without this step. The old project resumed with an interpreter; here src/ never uses the reference
-  interpreter, so the fallback must be recompiled code too.
+  Discovery, the routine writer and return fallback turn a ROM into C# that compiles. To play, that C# needs the
+  console around it (picture, sound, Z80, pads, SRAM, interrupts, frame timing) and a window. Those parts exist in
+  ../uncharted-waters-nh2-as-csharp, proven there. They are copied into this project, everything about Uncharted
+  Waters removed, so this project depends on nothing else and can make any game: Earthworm Jim, Uncharted Waters II
+  or any other Genesis ROM. The old project is a source to copy from, never a reference.
 
 Scope
-  1. Runtime: RequireReturn throws RecompiledReturnElsewhere(address) when the 68000 returned somewhere else. The
-     C# frames in between are dropped; that is safe because all state lives in RecompiledMachine and memory.
-  2. Writer: every place code may continue after a return is a resume point: the address after each call, the
-     entries, and jump-table targets. A routine with resume points other than its entry starts with
-     switch (machine.TakeResumeAddress()) of gotos; signatures and call sites stay RoutineXXXXXX().
-  3. Writer: Resume(address) finds the resume point in two sorted constant tables (resumePoints, resumeOwners),
-     sets machine.ResumeAt(address) and calls the routine holding it, or goes to Call(address).
-     Run(address, stopAt) loops: Resume, then continue at machine.ReturnedTo, or at the address of a
-     RecompiledReturnElsewhere, until stopAt is reached.
-  4. Discovery: code addresses pushed by PEA or MOVE.L #imm,-(SP) are entries when they probe as code (or are
-     code already), so a pushed address is recompiled before anything returns to it.
-  Resume points get labels named ResumeXXXXXX, apart from the AddressXXXXXX labels of jumps.
-  5. A return to an address with no recompiled code refuses by name: NotSupportedException with the address.
-  Out of scope: inline data after a call (callee skips bytes after its JSR), interrupts, hardware.
+  1. Hardware, copied into src/GenesisRecompiler.Runtime/Hardware/ (namespace GenesisRecompiler.Runtime.Hardware):
+     GenesisBus, GenesisCartridge, GenesisVdp, GenesisRenderer, GenesisYm2612, GenesisPsg, Z80Cpu*, Z80State,
+     IZ80Bus, GamePads, GenesisButtons, GenesisPortWrite, the Fm*/Psg* synthesizers, GenesisAudioRenderer and the
+     audio of FastLaneAudio. The bus keeps its own access-kind enum; nothing from reference/.
+  2. GenesisConsole (from FastLaneConsole, without TitleMenu, the RAM stub and FastLaneRoutines): memory and
+     devices of RecompiledMachine, frame events, interrupts (level 6 vertical, level 4 horizontal) taken between
+     instructions and run through the program, Z80 timing, audio frames. The program is reached through
+     IRecompiledProgram (Call, Run), which the routine writer's class implements.
+  3. Host, a new project src/GenesisRecompiler.Host (from UwNH.App): Sdl, SdlAudioDevice, AudioOutput, the window,
+     input bindings and their settings file, application controls, button scripts for windowless runs that write
+     PNG shots. No game screens (settings pictures, title menu, game font) are copied.
+  4. Command line, a new project src/GenesisRecompiler.Cli: recompile ROM_FILE OUTPUT_FOLDER [NAME] writes a
+     stand-alone project: NAME.csproj, Program.cs, the recompiled class, and its own copy of the Runtime and Host
+     sources (embedded in the command line tool). The ROM is not copied: the game reads the player's ROM at start
+     and checks its SHA-1 against the one recorded at generation.
+  5. Instructions the game needs and the runtime refuses (TRAP, BCD, MOVEP) are added when a ROM reaches them,
+     each proven by its SingleStepTests family turning from "refused" to "match".
 
-Checks (each a fast test; hand-assembled programs compared with the reference interpreter as in RoutineWriterTests)
-  - recompiled_routines_should_equal_the_reference_when_a_callee_returns_to_its_callers_caller
-  - recompiled_routines_should_equal_the_reference_when_an_address_is_pushed_and_returned_to
-  - recompiled_routines_should_equal_the_reference_when_routines_switch_stacks
-  - recompiled_routines_should_refuse_by_name_a_return_to_an_address_without_code
-  - discovery_should_take_pushed_code_addresses_as_entries
-  - Local only, not a test: Uncharted Waters II and Earthworm Jim still compile with 0 errors; write counts below.
+Checks (fast tests; hand-assembled programs, no ROM in the repository)
+  - genesis_console_should_draw_the_backdrop_colour_a_program_writes_to_cram
+  - genesis_console_should_run_the_vertical_interrupt_routine_once_per_frame
+  - project_writer_should_write_a_project_whose_sources_compile
+  - Local only, not a test: Earthworm Jim recompiled by the command line, run windowless for some frames, writes a
+    PNG of its title or first screen; then played in the window by the user. Uncharted Waters II the same.
 
 Done when
-  The checks pass, the suite stays in seconds, both ROMs compile, and the counts are written below.
+  The checks pass, the suite stays in seconds, Earthworm Jim shows its screens through the generated project, and
+  the results are written below.
 
 PROGRESS
-  2026-12-07 Done. Runtime: RecompiledReturnElsewhere, ResumeAt/TakeResumeAddress. Writer: Run, Resume, resume
-    tables, ResumeXXXXXX labels. Discovery: EntrySource.Pushed (PEA d16(PC) also when already code; PEA abs.L and
-    MOVE.L #imm,-(SP) only when they probe as code; PEA abs.W is ignored, compiled C pushes numbers that way).
-    Tests: 5 new (RoutineWriterTests 4, RoutineDiscoveryTests 1); the equality harness now runs Run(entry,
-    sentinel). Suite: 28 tests, about 5 s.
-    A single switch for Resume cost Roslyn 17 s on Uncharted Waters; the sorted tables cost nothing.
-
-  Local, written and compiled in memory with Roslyn (Release):
-    Uncharted Waters II   2634 routines (11 pushed), 134684 instructions, 16410 resume points, 17.6 MB of C#
-                          discover 0.46 s, write 0.32 s, compile 11.7 s, 0 errors
-    Earthworm Jim (E)     977 routines (0 pushed), 23714 instructions, 3006 resume points, 3.3 MB of C#
-                          discover 0.38 s, write 0.09 s, compile 4.4 s, 0 errors
+  (none yet)
