@@ -26,6 +26,8 @@ public sealed class FmChannelsSynthesizer
     private readonly int[] samples = new int[6];
     private ushort address;
     private readonly FmTimers? timers;
+    private bool dacEnabled;
+    private int dacOutput;
 
     public FmChannelsSynthesizer(IReadOnlyList<FmVoiceState> initial,
         IReadOnlyList<bool> initialPanLeft, IReadOnlyList<bool> initialPanRight,
@@ -84,6 +86,10 @@ public sealed class FmChannelsSynthesizer
             for (var channel = 0; channel < 6; channel++)
             {
                 voices[channel].AdvanceTo(NextSampleClock + 1, (_, value) => samples[channel] = value);
+                if (channel == 5 && dacEnabled)
+                {
+                    samples[channel] = dacOutput;
+                }
                 var sample = Math.Clamp(samples[channel], -8192, 8191);
                 left += panLeft[channel] switch
                 {
@@ -151,12 +157,13 @@ public sealed class FmChannelsSynthesizer
         else
         {
             AdvanceTo(masterClock, output);
-            if (address == 0x2b && (value & 128) != 0)
+            if (address == 0x2a)
             {
-                throw new NotSupportedException("DAC playback requires original channel evidence.")
-                {
-                    HelpLink = "unreachable: U5300 (coverage-refusal-owners)"
-                };
+                dacOutput = (value - 0x80) << 6;
+            }
+            if (address == 0x2b)
+            {
+                dacEnabled = (value & 128) != 0;
             }
             if ((address & 0x1fc) is 0xb4 or 0x1b4)
             {

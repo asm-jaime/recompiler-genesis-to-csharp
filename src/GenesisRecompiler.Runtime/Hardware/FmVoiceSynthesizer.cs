@@ -28,6 +28,70 @@ public sealed class FmVoiceSynthesizer
         8, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 20, 22, 22, 22, 22
     ];
 
+    private static readonly int[] lfoSamplesPerStep = [108, 77, 71, 67, 62, 44, 8, 5];
+
+    private static readonly int[] lfoPhaseOutput =
+    [
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 1, 1, 1, 1,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 1, 1, 1, 1,
+        0, 0, 1, 1, 2, 2, 2, 3,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 1,
+        0, 0, 0, 0, 1, 1, 1, 1,
+        0, 0, 1, 1, 2, 2, 2, 3,
+        0, 0, 2, 3, 4, 4, 5, 6,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 1, 1,
+        0, 0, 0, 0, 1, 1, 1, 1,
+        0, 0, 0, 1, 1, 1, 1, 2,
+        0, 0, 1, 1, 2, 2, 2, 3,
+        0, 0, 2, 3, 4, 4, 5, 6,
+        0, 0, 4, 6, 8, 8, 0xA, 0xC,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 1, 1, 1, 1,
+        0, 0, 0, 1, 1, 1, 2, 2,
+        0, 0, 1, 1, 2, 2, 3, 3,
+        0, 0, 1, 2, 2, 2, 3, 4,
+        0, 0, 2, 3, 4, 4, 5, 6,
+        0, 0, 4, 6, 8, 8, 0xA, 0xC,
+        0, 0, 8, 0xC, 0x10, 0x10, 0x14, 0x18,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 2, 2, 2, 2,
+        0, 0, 0, 2, 2, 2, 4, 4,
+        0, 0, 2, 2, 4, 4, 6, 6,
+        0, 0, 2, 4, 4, 4, 6, 8,
+        0, 0, 4, 6, 8, 8, 0xA, 0xC,
+        0, 0, 8, 0xC, 0x10, 0x10, 0x14, 0x18,
+        0, 0, 0x10, 0x18, 0x20, 0x20, 0x28, 0x30,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 4, 4, 4, 4,
+        0, 0, 0, 4, 4, 4, 8, 8,
+        0, 0, 4, 4, 8, 8, 0xC, 0xC,
+        0, 0, 4, 8, 8, 8, 0xC, 0x10,
+        0, 0, 8, 0xC, 0x10, 0x10, 0x14, 0x18,
+        0, 0, 0x10, 0x18, 0x20, 0x20, 0x28, 0x30,
+        0, 0, 0x20, 0x30, 0x40, 0x40, 0x50, 0x60,
+    ];
+
+    private static readonly int[] lfoPhaseTable = BuildLfoPhaseTable();
+
     private static readonly int[] frequencyKeyCodes = [0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 3, 3, 3, 3, 3, 3];
     private static readonly int[] amplitudeShifts = [8, 3, 1, 0];
     private static readonly int[] keyBits = [16, 64, 32, 128];
@@ -37,6 +101,10 @@ public sealed class FmVoiceSynthesizer
     private ushort address;
     private byte frequencyLatch;
     private bool frequencyDirty;
+    private int lfoPeriod;
+    private int lfoTimer;
+    private int lfoCounter;
+    private int lfoPhase;
 
     public FmVoiceSynthesizer(FmVoiceState initial, long nextSampleClock, ushort initialAddress, byte initialFrequencyLatch)
     {
@@ -45,13 +113,6 @@ public sealed class FmVoiceSynthesizer
             throw new ArgumentOutOfRangeException(nameof(initial));
         }
         ValidateAlgorithm(initial.Algorithm);
-        if (initial.PhaseSensitivity != 0)
-        {
-            throw new NotSupportedException("LFO phase modulation requires original voice evidence.")
-            {
-                HelpLink = "unreachable: U5305 (coverage-refusal-owners)"
-            };
-        }
         operators = initial.Operators.ToArray();
         envelope = new FmVoiceEnvelope(initial.EnvelopeCounter, initial.EnvelopeDivider,
             operators.Select(value => value.Parameters).ToArray(), operators.Select(value => value.Envelope).ToArray());
@@ -156,10 +217,8 @@ public sealed class FmVoiceSynthesizer
             FeedbackCurrent = first,
             Memory = state.Algorithm switch { 0 or 2 or 3 => second, 1 => first + second, 5 => first, _ => state.Memory }
         };
-        for (var slot = 0; slot < 4; slot++)
-        {
-            operators[slot] = operators[slot] with { Phase = unchecked(operators[slot].Phase + operators[slot].Increment) };
-        }
+        AdvancePhases();
+        AdvanceLfo();
         envelope.ClockSample();
         for (var slot = 0; slot < 4; slot++)
         {
@@ -167,6 +226,101 @@ public sealed class FmVoiceSynthesizer
         }
         state = state with { EnvelopeCounter = envelope.EnvelopeCounter, EnvelopeDivider = envelope.SampleDivider };
         return state.Algorithm switch { 4 => second + fourth, 5 or 6 => second + third + fourth, 7 => first + second + third + fourth, _ => fourth };
+    }
+
+    private void AdvancePhases()
+    {
+        var offset = 0;
+        if (state.PhaseSensitivity != 0)
+        {
+            offset = lfoPhaseTable[(int)((state.BlockFrequency & 0x7FF) >> 4) * 256 + state.PhaseSensitivity * 32 + lfoPhase];
+        }
+
+        if (offset == 0)
+        {
+            for (var slot = 0; slot < 4; slot++)
+            {
+                operators[slot] = operators[slot] with { Phase = unchecked(operators[slot].Phase + operators[slot].Increment) };
+            }
+
+            return;
+        }
+
+        var block = (int)(state.BlockFrequency >> 11);
+        var number = (((int)(state.BlockFrequency & 0x7FF) << 1) + offset) & 0xFFF;
+        var frequency = (uint)((number << block) >> 2);
+        for (var slot = 0; slot < 4; slot++)
+        {
+            var current = operators[slot];
+            var increment = ((unchecked(frequency + (uint)DetuneOffset(current)) & 0x1FFFF) * (uint)current.Multiplier) >> 1;
+            operators[slot] = current with { Phase = unchecked(current.Phase + increment) };
+        }
+    }
+
+    private void AdvanceLfo()
+    {
+        if (lfoPeriod == 0)
+        {
+            return;
+        }
+
+        lfoTimer++;
+        if (lfoTimer < lfoPeriod)
+        {
+            return;
+        }
+
+        lfoTimer = 0;
+        lfoCounter = (lfoCounter + 1) & 127;
+        var amplitude = (lfoCounter & 63) << 1;
+        if (lfoCounter < 64)
+        {
+            amplitude = (lfoCounter ^ 63) << 1;
+        }
+
+        lfoPhase = lfoCounter >> 2;
+        state = state with { Amplitude = (uint)amplitude };
+    }
+
+    private int DetuneOffset(FmOperatorVoiceState current)
+    {
+        var offset = detune[(current.Detune & 3) * 32 + state.KeyCode];
+        if (current.Detune >= 4)
+        {
+            offset = -offset;
+        }
+
+        return offset;
+    }
+
+    private static int[] BuildLfoPhaseTable()
+    {
+        var table = new int[128 * 256];
+        for (var depth = 0; depth < 8; depth++)
+        {
+            for (var number = 0; number < 128; number++)
+            {
+                for (var step = 0; step < 8; step++)
+                {
+                    var value = 0;
+                    for (var bit = 0; bit < 7; bit++)
+                    {
+                        if ((number & (1 << bit)) != 0)
+                        {
+                            value += lfoPhaseOutput[(bit * 8 + depth) * 8 + step];
+                        }
+                    }
+
+                    var row = number * 256 + depth * 32;
+                    table[row + step] = value;
+                    table[row + (step ^ 7) + 8] = value;
+                    table[row + step + 16] = -value;
+                    table[row + (step ^ 7) + 24] = -value;
+                }
+            }
+        }
+
+        return table;
     }
 
     private int OperatorOutput(int slot, int modulation, bool feedback, bool carrier)
@@ -187,11 +341,14 @@ public sealed class FmVoiceSynthesizer
         {
             if ((value & 8) != 0)
             {
-                throw new NotSupportedException("LFO requires original voice evidence.")
-                {
-                    HelpLink = "unreachable: U5306 (coverage-refusal-owners)"
-                };
+                lfoPeriod = lfoSamplesPerStep[value & 7];
+                return;
             }
+
+            lfoPeriod = 0;
+            lfoTimer = 0;
+            lfoCounter = 0;
+            lfoPhase = 0;
             state = state with { Amplitude = 126 };
         }
         if (address == 0x27 && (value & 0xc0) != 0)
@@ -305,14 +462,7 @@ public sealed class FmVoiceSynthesizer
                 }
                 if (slot == 1)
                 {
-                    if ((value & 7) != 0)
-                    {
-                        throw new NotSupportedException("LFO phase modulation requires original voice evidence.")
-                        {
-                            HelpLink = "unreachable: U5308 (coverage-refusal-owners)"
-                        };
-                    }
-                    state = state with { AmplitudeShift = amplitudeShifts[(value >> 4) & 3] };
+                    state = state with { AmplitudeShift = amplitudeShifts[(value >> 4) & 3], PhaseSensitivity = value & 7 };
                 }
                 return;
             default:
@@ -329,12 +479,7 @@ public sealed class FmVoiceSynthesizer
         for (var slot = 0; slot < 4; slot++)
         {
             var current = operators[slot];
-            var offset = detune[(current.Detune & 3) * 32 + state.KeyCode];
-            if (current.Detune >= 4)
-            {
-                offset = -offset;
-            }
-            var frequency = unchecked(state.Frequency + (uint)offset) & 0x1ffff;
+            var frequency = unchecked(state.Frequency + (uint)DetuneOffset(current)) & 0x1ffff;
             var scale = state.KeyCode >> current.KeyScaleShift;
             current = current with { Increment = (frequency * (uint)current.Multiplier) >> 1, KeyScale = scale };
             current = current with { Parameters = current.Parameters with { Rates = Rates(current) } };

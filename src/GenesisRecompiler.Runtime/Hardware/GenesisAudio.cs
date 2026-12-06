@@ -82,11 +82,8 @@ public sealed class GenesisAudio
     {
         var masked = register switch
         {
-            0x22 => value & 0xF7,
             0x27 => value & 0x3F,
-            0x2B => value & 0x7F,
             >= 0x90 and <= 0x9F => 0,
-            >= 0xB4 and <= 0xB6 => value & 0xF8,
             _ => value
         };
         if (masked != value)

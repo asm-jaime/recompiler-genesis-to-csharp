@@ -64,4 +64,12 @@ PROGRESS
     project_writer_should_write_play_and_release_commands_for_the_game.
   - Earthworm Jim generated to ../earthworm-jim-as-csharp and released (win-x64) to the games machine at
     D:/buff.game/earthworm-jim-as-csharp; the button script there reaches the first level.
+  - Sound: the YM2612 copied from UW refused what UW never used, and GenesisAudio masked those writes away, so
+    Earthworm Jim played without its DAC (164k sample writes in 2400 frames: drums and voices) and without LFO
+    (AM and PM). Added the DAC on channel 6 and the LFO (Genesis Plus GX timing and PM table). Checks:
+    fm_synthesizer_should_play_dac_samples_on_channel_six_when_the_dac_is_enabled,
+    fm_synthesizer_should_lower_the_lfo_amplitude_one_step_every_108_samples_at_the_slowest_rate,
+    fm_synthesizer_should_raise_the_pitch_in_the_first_quarter_of_the_lfo_when_phase_modulation_is_set.
+    Earthworm Jim, 2400 frames: masked writes 129 to 0, output RMS 946 to 1752. Still masked: SSG-EG, channel 3
+    special and CSM modes (Earthworm Jim does not use them).
   - Left: the user plays both in the window; scope 5 when a game reaches TRAP, BCD or MOVEP.
