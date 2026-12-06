@@ -119,6 +119,60 @@ public sealed class RoutineDiscoveryTests
     }
 
     [Test]
+    public void discovery_should_not_take_a_pointer_to_a_zero_word_that_would_hide_the_code_after_it()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x00000200)
+            .Words(0x200, 0x60FE)
+            .Long(0x280, 0x000002FE)
+            .Long(0x284, 0x00000300)
+            .Words(0x2FE, 0x0000, 0x4E71, 0x4E75);
+
+        // Act
+        var map = new RoutineDiscovery().Discover(rom.Bytes);
+
+        // Assert
+        map.Entries.Should().Equal(0x200u, 0x300u);
+    }
+
+    [Test]
+    public void discovery_should_take_a_pointer_entry_inside_code_found_only_through_another_pointer()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x00000200)
+            .Words(0x200, 0x60FE)
+            .Long(0x280, 0x000002FE)
+            .Long(0x284, 0x00000300)
+            .Words(0x2FE, 0x0080, 0x4E71, 0x4E71, 0x4E75);
+
+        // Act
+        var map = new RoutineDiscovery().Discover(rom.Bytes);
+
+        // Assert
+        map.Entries.Should().Equal(0x200u, 0x2FEu, 0x300u);
+    }
+
+    [Test]
+    public void discovery_should_take_a_pointer_entry_at_an_instruction_found_only_through_another_pointer()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x00000200)
+            .Words(0x200, 0x60FE)
+            .Long(0x280, 0x000002FC)
+            .Long(0x284, 0x00000300)
+            .Words(0x2FC, 0x0013, 0x0008, 0x4E71, 0x4E75);
+
+        // Act
+        var map = new RoutineDiscovery().Discover(rom.Bytes);
+
+        // Assert
+        map.Entries.Should().Equal(0x200u, 0x2FCu, 0x300u);
+    }
+
+    [Test]
     public void discovery_should_take_code_after_a_routine_only_when_it_starts_like_a_routine()
     {
         // Arrange

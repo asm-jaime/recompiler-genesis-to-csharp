@@ -149,6 +149,7 @@ public sealed class DiscoveryRun
         var instructions = new SortedDictionary<uint, Instruction>();
         var calls = new SortedSet<uint>();
         var jumpTargets = new SortedSet<uint>();
+        var guessed = sources[entry] == EntrySource.Pointer;
         var paths = new Stack<PendingPath>();
         paths.Push(new PendingPath(entry, [], new AddressRegisterValues()));
         while (paths.Count > 0)
@@ -161,7 +162,7 @@ public sealed class DiscoveryRun
             {
                 var instruction = Decode(address);
                 instructions[address] = instruction;
-                claims.ClaimInstruction(instruction);
+                claims.ClaimInstruction(instruction, guessed);
                 var path = new RoutinePath(entry, instruction, before, registers, calls, jumpTargets, paths);
                 var continues = Step(path, before);
                 before.Add(instruction);

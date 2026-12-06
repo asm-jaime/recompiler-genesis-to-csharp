@@ -6,12 +6,13 @@ public sealed class CodeProbe(RomImage rom, InstructionDecoder decoder, CodeClai
 {
     private const int MaximumInstructions = 4096;
     private const int TextLength = 8;
+    private const ushort ZeroWord = 0x0000;
 
     private readonly Stack<uint> calls = new();
 
     public bool LooksLikeCode(uint start)
     {
-        if (claims.IsFree(start, 2) is false || LooksLikeText(start))
+        if (claims.IsOpenToGuess(start, 2) is false || LooksLikeText(start) || rom.ReadWord(start) == ZeroWord)
         {
             return false;
         }
@@ -36,7 +37,7 @@ public sealed class CodeProbe(RomImage rom, InstructionDecoder decoder, CodeClai
                     return false;
                 }
 
-                if (visited.Contains(address) || claims.IsInstructionStart(address))
+                if (visited.Contains(address) || (address != start && claims.IsInstructionStart(address)))
                 {
                     break;
                 }
@@ -47,7 +48,7 @@ public sealed class CodeProbe(RomImage rom, InstructionDecoder decoder, CodeClai
                 }
 
                 var instruction = decoder.Decode(rom, address);
-                if (claims.IsFree(address, instruction.Length) is false)
+                if (claims.IsOpenToGuess(address, instruction.Length) is false)
                 {
                     return false;
                 }
