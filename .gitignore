@@ -46,3 +46,7 @@ tools/bizhawk-linux/
 tools/bizhawk-win/
 tools/oracle-vectors/
 fast-lane.sram
+
+# Game ROMs and saves, kept locally only (copyrighted)
+resources.games.genesis/
+*.sram

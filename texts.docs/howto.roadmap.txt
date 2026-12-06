@@ -10,10 +10,25 @@ Order matters: each step is proven before the next one builds on it.
    switches), continue through a dispatcher instead of failing. Proof: hand-assembled programs using each trick.
 4. Missing instructions in the runtime: ABCD, SBCD, NBCD, MOVEP, CHK, TRAP/TRAPV, exception processing.
    Proof: the sampled vectors of each family change from "refused" to "match".
-5. Genesis hardware: VDP, YM2612, PSG, Z80, pads, SRAM, copied from the old project and tested there first.
-6. Command line: rom.bin in, a C# project out, playable.
-7. Parity: Uncharted Waters recompiled by this tool plays like the old fast lane (local check, ROM not in repo).
-8. A second game: a free homebrew ROM kept in fixtures/ as a test.
-9. Readability: goto to if/while/return (by control-flow analysis, provably the same program), then naming from
+5. Genesis hardware, common to every game, in GenesisRecompiler.Runtime: VDP and renderer, YM2612, PSG, Z80
+   (runs the game's own sound driver), pads, SRAM. Taken from ../uncharted-waters-nh2-as-csharp, the newest and
+   fixed copies: src/UwNH.Core/FastLane/ (GenesisBus, GenesisVdp, GenesisRenderer, GenesisYm2612, GenesisPsg,
+   Z80Cpu*, GamePads), src/UwNH.Core/Vdp/, the Fm*/Psg* synthesizers and GenesisAudioRenderer. Everything
+   Uncharted Waters about them is removed on the way in. Each device is tested without a window: VDP frames
+   compared as pixels, sound compared as samples.
+6. Host, common to every game, a new project GenesisRecompiler.Host: SDL2 by P/Invoke for window, audio and
+   pads, key and controller bindings in a settings file, save state slots, frame timing at 60 Hz NTSC / 50 Hz
+   PAL from the ROM header. Taken from ../uncharted-waters-nh2-as-csharp/src/UwNH.App (Sdl, SdlAudioDevice,
+   AudioOutput, InputBindings, InputNames, InputSettingsFile, StateSlots, ApplicationControls). Screens drawn
+   for one game (its settings pictures, its font) stay in that game.
+7. Command line: rom.bin in, a C# project out, playable. The generated project holds only what is the game:
+   the recompiled routines and a small Program that hands them to the Host. Runtime and Host are referenced,
+   never copied, so a fix there reaches every game. The ROM is not copied into the project: data (graphics,
+   music) is read from the player's own rom.bin at start, checked by its checksum. `dotnet run` plays.
+   Proof: the generated project builds in a test, and a headless run of N frames gives the same VDP picture
+   as the reference interpreter running the same ROM.
+8. Parity: Uncharted Waters recompiled by this tool plays like the old fast lane (local check, ROM not in repo).
+9. A second game: a free homebrew ROM kept in fixtures/ as a test.
+10. Readability: goto to if/while/return (by control-flow analysis, provably the same program), then naming from
    an input file (address -> name), then typed views of RAM. Each step is checked by running the old and new
    output side by side.

@@ -4,11 +4,16 @@ recompiler-genesis-to-csharp: start here
 Goal
   Turn the 68000 program of any Sega Genesis / Mega Drive ROM into C# that a person can read and change,
   and that plays the same as the original. No emulator runs the game; the C# is the game.
+  The output is a whole C# project, not loose files: `dotnet run` opens a window and the game plays, with
+  picture (VDP), sound (YM2612, PSG, Z80 driver), pads (keyboard and controllers) and SRAM saves, through SDL2
+  called by P/Invoke (no game engine, no emulator core). Without that the recompiler is not done.
 
 Main target, in order of importance
   1. Equal: the recompiled program does what the 68000 did. Proven by tests, never assumed.
   2. Readable: names, if/while/return instead of goto, typed values instead of raw RAM where it is known.
   3. General: nothing about one game is built in. A game-specific fact is input (a file), not code.
+  4. Playable: rom.bin in, a C# project out that builds and plays (window, sound, pads, saves).
+  5. Standalone: no Ghidra, IDA or other outside tool. Code discovery is the recompiler's own C#.
 
 What works now (2026-12-05)
   Decoder     every 68000 instruction form; names all sampled vectors like the vector.
