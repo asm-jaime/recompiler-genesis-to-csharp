@@ -25,14 +25,18 @@ What works now (2026-12-07)
   Discovery   ROM bytes in, RoutineMap out (routines, instructions, calls, unresolved jumps), automatic, no Ghidra:
               vectors, calls, branches, register-loaded and table jumps, pointer scan, code after routines.
               Uncharted Waters II: 2639 routines in 0.45 s; Earthworm Jim: 977 (texts.docs/howto.discovery.txt).
+  Routines    RoutineWriter: RoutineMap in, one C# class out, one method per routine with labels, goto, calls and
+              a Call(target) dispatcher. Hand-assembled programs end equal to the reference interpreter. Both
+              ROMs above become C# that compiles with 0 errors (UW II 16 MB in 8 s); not yet run as a game.
 
 What does not exist yet
-  Routine writer (labels, calls), return fallback, Genesis hardware
+  Return fallback, Genesis hardware
   (VDP, YM2612, PSG, Z80), the ROM-to-project command line, goto restructuring, naming.
   The plan and order are in texts.docs/howto.roadmap.txt.
 
 Layout
-  src/GenesisRecompiler/                   Decoding/ (InstructionDecoder), Discovery/ (RoutineDiscovery), Writing/ (InstructionWriter)
+  src/GenesisRecompiler/                   Decoding/ (InstructionDecoder), Discovery/ (RoutineDiscovery),
+                                           Writing/ (InstructionWriter, RoutineWriter)
   src/GenesisRecompiler.Runtime/           RecompiledMachine, GenesisMemory, IRecompiledMemory
   reference/GenesisRecompiler.Reference/   68000 interpreter, the judge; only tests use it
   tests/GenesisRecompiler.Tests/           all tests; Vectors/ holds the vector reader and helpers

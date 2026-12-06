@@ -1,5 +1,5 @@
 CURRENT TASK: routine writer
-STATUS: open
+STATUS: done (2026-12-07)
 
 Why
   Discovery (done 2026-12-07, texts.docs/howto.discovery.txt) gives every routine and its instructions; the
@@ -40,4 +40,18 @@ Done when
   The checks pass, the suite stays in seconds, both ROMs compile, and the counts are written below.
 
 PROGRESS
-  (none yet)
+  2026-12-07 Done. src/GenesisRecompiler/Writing/RoutineWriter.cs and RoutineTransfer.cs; discovery now also gives
+    each routine its jump-table targets (Routine.JumpTargets), so they get labels.
+    Tests: tests/GenesisRecompiler.Tests/RoutineWriterTests.cs (6). The equality harness
+    tests/GenesisRecompiler.Tests/Programs/ProgramComparison.cs runs a hand-assembled ROM on the reference
+    interpreter and recompiled, from the reset vector until the entry returns to a sentinel, and compares
+    D0-D7, A0-A6, USP, SP, SR and all of RAM FF0000-FFFFFF. Suite: 23 tests, about 5 s.
+
+  Local, written and compiled in memory with Roslyn (Release), 2026-12-07:
+    Uncharted Waters II   2639 routines, 134982 instructions, 16.0 MB of C#, 373080 lines
+                          discover 0.44 s, write 0.25 s, compile 7.8 s, 0 errors, 6.2 MB assembly
+                          refused: 2 Illegal, 2 MovePeripheral (MOVEP; runtime gap, roadmap step 4)
+    Earthworm Jim (E)     977 routines, 23714 instructions, 3.0 MB of C#, 74337 lines
+                          discover 0.37 s, write 0.06 s, compile 3.8 s, 0 errors, 1.0 MB assembly
+                          refused: 1 Trap, 1 LineF
+    Compiled is not yet run: running a whole game needs return fallback (step 3), interrupts and the hardware.

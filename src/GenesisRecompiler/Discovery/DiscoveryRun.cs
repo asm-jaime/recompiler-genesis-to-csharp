@@ -135,6 +135,7 @@ public sealed class DiscoveryRun
     {
         var instructions = new SortedDictionary<uint, Instruction>();
         var calls = new SortedSet<uint>();
+        var jumpTargets = new SortedSet<uint>();
         var paths = new Stack<PendingPath>();
         paths.Push(new PendingPath(entry, [], new AddressRegisterValues()));
         while (paths.Count > 0)
@@ -148,7 +149,7 @@ public sealed class DiscoveryRun
                 var instruction = Decode(address);
                 instructions[address] = instruction;
                 claims.ClaimInstruction(instruction);
-                var path = new RoutinePath(entry, instruction, before, registers, calls, paths);
+                var path = new RoutinePath(entry, instruction, before, registers, calls, jumpTargets, paths);
                 var continues = Step(path, before);
                 before.Add(instruction);
                 registers.Update(instruction, jumpTables.KnownAddress(instruction));
@@ -170,7 +171,7 @@ public sealed class DiscoveryRun
             }
         }
 
-        return new Routine(entry, sources[entry], instructions.Values.ToList(), calls.ToList());
+        return new Routine(entry, sources[entry], instructions.Values.ToList(), calls.ToList(), jumpTargets.ToList());
     }
 
     private bool Step(RoutinePath path, IReadOnlyList<Instruction> before)
@@ -219,6 +220,11 @@ public sealed class DiscoveryRun
 
         foreach (var tableTarget in targets)
         {
+            if (path.Instruction.Operation == Operation.Jump)
+            {
+                path.JumpTargets.Add(tableTarget);
+            }
+
             follow(path, tableTarget);
         }
     }
@@ -262,5 +268,5 @@ public sealed class DiscoveryRun
 
     private sealed record PendingPath(uint Address, List<Instruction> History, AddressRegisterValues Registers);
 
-    private sealed record RoutinePath(uint Entry, Instruction Instruction, List<Instruction> History, AddressRegisterValues Registers, SortedSet<uint> Calls, Stack<PendingPath> Paths);
+    private sealed record RoutinePath(uint Entry, Instruction Instruction, List<Instruction> History, AddressRegisterValues Registers, SortedSet<uint> Calls, SortedSet<uint> JumpTargets, Stack<PendingPath> Paths);
 }

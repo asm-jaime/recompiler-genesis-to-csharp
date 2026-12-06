@@ -19,7 +19,7 @@ public enum UnresolvedReason
 
 public sealed record UnresolvedJump(uint Address, uint Routine, UnresolvedReason Reason, uint Target = 0);
 
-public sealed record Routine(uint Entry, EntrySource Source, IReadOnlyList<Instruction> Instructions, IReadOnlyList<uint> Calls);
+public sealed record Routine(uint Entry, EntrySource Source, IReadOnlyList<Instruction> Instructions, IReadOnlyList<uint> Calls, IReadOnlyList<uint> JumpTargets);
 
 public sealed class RoutineMap(IReadOnlyList<Routine> routines, IReadOnlyList<UnresolvedJump> unresolvedJumps)
 {

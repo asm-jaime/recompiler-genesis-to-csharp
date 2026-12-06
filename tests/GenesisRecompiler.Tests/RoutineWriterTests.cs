@@ -1,0 +1,118 @@
+using System.Text.RegularExpressions;
+using FluentAssertions;
+using GenesisRecompiler.Discovery;
+using GenesisRecompiler.Tests.Programs;
+using GenesisRecompiler.Writing;
+
+namespace GenesisRecompiler.Tests;
+
+public sealed class RoutineWriterTests
+{
+    [Test]
+    public void routine_writer_should_write_one_method_per_routine_with_labels_only_where_jumped()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x00000200)
+            .Words(0x200, 0x7003, 0x5381, 0x51C8, 0xFFFC, 0x6100, 0x0006, 0x4E75)
+            .Words(0x210, 0x5282, 0x4E75);
+        var map = new RoutineDiscovery().Discover(rom.Bytes);
+
+        // Act
+        var source = new RoutineWriter().Write(map, "RecompiledProgram");
+
+        // Assert
+        source.Should().Contain("public void Routine000200()").And.Contain("public void Routine000210()");
+        Regex.Matches(source, @"^\s*(Address[0-9A-F]{6}):", RegexOptions.Multiline).Select(match => match.Groups[1].Value)
+            .Should().Equal("Address000202");
+    }
+
+    [Test]
+    public void recompiled_routines_should_equal_the_reference_for_a_loop_a_condition_and_a_call()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x00000200)
+            .Words(0x200, 0x7003, 0x7200, 0x5281, 0x0C81, 0x0000, 0x0002, 0x6602, 0x5282, 0x6100, 0x001E, 0x51C8, 0xFFEE)
+            .Words(0x218, 0x33C1, 0x00FF, 0x0000, 0x4E75)
+            .Words(0x230, 0x5283, 0x23C3, 0x00FF, 0x0004, 0x4E75);
+
+        // Act
+        var outcome = new ProgramComparison().Run(rom.Bytes);
+
+        // Assert
+        outcome.Difference.Should().BeNull();
+        (outcome.Registers[1], outcome.Registers[2], outcome.Registers[3]).Should().Be((4u, 1u, 4u));
+    }
+
+    [Test]
+    public void recompiled_routines_should_equal_the_reference_for_a_pc_relative_jump_table()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x00000200)
+            .Words(0x200, 0x7001, 0x6100, 0x001C, 0x2602, 0x7002, 0x6100, 0x0014, 0x4E75)
+            .Words(0x220, 0xD040, 0x303B, 0x0006, 0x4EFB, 0x0002, 0x0006, 0x000A, 0x000E)
+            .Words(0x230, 0x7405, 0x4E75, 0x7406, 0x4E75, 0x7407, 0x4E75);
+
+        // Act
+        var outcome = new ProgramComparison().Run(rom.Bytes);
+
+        // Assert
+        outcome.Difference.Should().BeNull();
+        (outcome.Registers[2], outcome.Registers[3]).Should().Be((7u, 6u));
+    }
+
+    [Test]
+    public void recompiled_routines_should_equal_the_reference_for_a_call_through_a_register()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x00000200)
+            .Words(0x200, 0x41F9, 0x0000, 0x0220, 0x4E90, 0x43FA, 0x0026, 0x4E91, 0x4E75)
+            .Words(0x220, 0x7201, 0x4E75)
+            .Words(0x230, 0x7402, 0x4E75);
+
+        // Act
+        var outcome = new ProgramComparison().Run(rom.Bytes);
+
+        // Assert
+        outcome.Difference.Should().BeNull();
+        (outcome.Registers[1], outcome.Registers[2]).Should().Be((1u, 2u));
+    }
+
+    [Test]
+    public void recompiled_routines_should_equal_the_reference_for_a_jump_into_another_routine()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x00000200)
+            .Words(0x200, 0x6100, 0x000E, 0x6100, 0x001A, 0x4E75)
+            .Words(0x210, 0x7001, 0x4EF9, 0x0000, 0x0220)
+            .Words(0x220, 0x5280, 0x4E75);
+
+        // Act
+        var outcome = new ProgramComparison().Run(rom.Bytes);
+
+        // Assert
+        outcome.Difference.Should().BeNull();
+        outcome.Registers[0].Should().Be(3u);
+    }
+
+    [Test]
+    public void routine_writer_should_write_a_refused_instruction_as_a_named_throw()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x00000200)
+            .Words(0x200, 0x7001, 0x4AFC);
+        var map = new RoutineDiscovery().Discover(rom.Bytes);
+
+        // Act
+        var source = new RoutineWriter().Write(map, "RecompiledProgram");
+
+        // Assert
+        source.Should().Contain("throw new NotSupportedException(\"000202 Illegal is not recompiled: the runtime has no operation for it\");");
+        new InMemoryCompiler().Compile(source).GetType("RecompiledProgram").Should().NotBeNull();
+    }
+}

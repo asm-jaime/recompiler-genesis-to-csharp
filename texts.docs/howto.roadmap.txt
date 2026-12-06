@@ -3,8 +3,8 @@ ROADMAP
 
 Order matters: each step is proven before the next one builds on it.
 
-1. Routine discovery without Ghidra                    current.task.txt
-2. Routine writer: a routine becomes one C# method with labels and calls. Proof: small hand-assembled programs
+1. Routine discovery without Ghidra                    done 2026-12-07, texts.docs/howto.discovery.txt
+2. Routine writer, done 2026-12-07: a routine becomes one C# method with labels and calls. Proof: small hand-assembled programs
    run recompiled and on the reference interpreter end in the same registers and memory.
 3. Return fallback: when a routine does not return to its caller (stack tricks, push-address-then-RTS, task
    switches), continue through a dispatcher instead of failing. Proof: hand-assembled programs using each trick.
