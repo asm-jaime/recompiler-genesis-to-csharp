@@ -100,6 +100,23 @@ public sealed class RoutineWriterTests
     }
 
     [Test]
+    public void recompiled_routines_should_equal_the_reference_for_a_routine_that_jumps_below_its_entry()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x00000200)
+            .Words(0x200, 0x6100, 0x0012, 0x4E75)
+            .Words(0x210, 0x7203, 0x4E75, 0x7001, 0x60F8);
+
+        // Act
+        var outcome = new ProgramComparison().Run(rom.Bytes);
+
+        // Assert
+        outcome.Difference.Should().BeNull();
+        (outcome.Registers[0], outcome.Registers[1]).Should().Be((1u, 3u));
+    }
+
+    [Test]
     public void recompiled_routines_should_equal_the_reference_when_a_callee_returns_to_its_callers_caller()
     {
         // Arrange
@@ -115,6 +132,23 @@ public sealed class RoutineWriterTests
         // Assert
         outcome.Difference.Should().BeNull();
         (outcome.Registers[0], outcome.Registers[1], outcome.Registers[2]).Should().Be((1u, 0u, 5u));
+    }
+
+    [Test]
+    public void recompiled_routines_should_equal_the_reference_when_a_callee_returns_past_the_instruction_after_its_call()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x00000200)
+            .Words(0x200, 0x6706, 0x6100, 0x000C, 0x6002, 0x7C01, 0x7E09, 0x4E75)
+            .Words(0x210, 0x5497, 0x4E75);
+
+        // Act
+        var outcome = new ProgramComparison().Run(rom.Bytes);
+
+        // Assert
+        outcome.Difference.Should().BeNull();
+        (outcome.Registers[6], outcome.Registers[7]).Should().Be((1u, 9u));
     }
 
     [Test]

@@ -5,7 +5,6 @@ namespace GenesisRecompiler.Runtime.Hardware;
 public sealed class GenesisBus : IZ80Bus
 {
     private const uint VersionRegister = 0xA10001;
-    private const byte OverseasNtscVersion = 0xA0;
     private readonly byte[] cartridge;
     private uint z80Bank;
     private bool busRequested;
@@ -20,6 +19,8 @@ public sealed class GenesisBus : IZ80Bus
     public GenesisBus(GenesisCartridge cartridge)
     {
         this.cartridge = cartridge.Bytes;
+        Region = new GenesisRegionReader().Read(this.cartridge);
+        Vdp.LinesPerFrame = Region.LinesPerFrame;
         Vdp.ReadDmaWord = address => ReadWord(address, M68000AccessKind.Read, true);
         if (this.cartridge.Length >= 0x1BC && this.cartridge[0x1B0] == 'R' && this.cartridge[0x1B1] == 'A')
         {
@@ -29,6 +30,8 @@ public sealed class GenesisBus : IZ80Bus
     }
 
     internal byte[] Cartridge => cartridge;
+    public GenesisRegion Region { get; }
+
     public byte[] Ram { get; } = new byte[65536];
     public byte[] Z80Ram { get; } = new byte[8192];
     public byte[] Sram { get; } = new byte[65536];
@@ -102,7 +105,7 @@ public sealed class GenesisBus : IZ80Bus
         }
         if (address is VersionRegister)
         {
-            return OverseasNtscVersion;
+            return Region.VersionRegister;
         }
         if ((address & 0xFFFF00) == 0xA11100)
         {

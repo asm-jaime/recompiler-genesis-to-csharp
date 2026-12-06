@@ -37,10 +37,18 @@ public sealed class RoutineWriter
     private SortedSet<uint> ResumePoints(Routine routine)
     {
         var addresses = routine.Instructions.Select(instruction => instruction.Address).ToHashSet();
-        var calls = routine.Instructions.Where(instruction => instruction.Operation is Operation.BranchToSubroutine or Operation.JumpToSubroutine);
-        var points = new SortedSet<uint>(calls.Select(instruction => instruction.Next).Concat(routine.JumpTargets));
+        var transfers = routine.Instructions.Where(EndsBlock).ToList();
+        var branchTargets = transfers.Where(instruction => instruction.Operation is Operation.Branch or Operation.DecrementAndBranch)
+            .Select(instruction => instruction.Target & 0xFFFFFF);
+        var points = new SortedSet<uint>(transfers.Select(instruction => instruction.Next).Concat(branchTargets).Concat(routine.JumpTargets));
         points.RemoveWhere(point => addresses.Contains(point) is false || point == routine.Entry);
         return points;
+    }
+
+    private bool EndsBlock(Instruction instruction)
+    {
+        return instruction.Operation is Operation.Branch or Operation.DecrementAndBranch or Operation.BranchToSubroutine
+            or Operation.JumpToSubroutine or Operation.Jump or Operation.Return or Operation.ReturnAndRestore or Operation.ReturnFromException;
     }
 
     private void WriteRun(StringBuilder source)
@@ -114,9 +122,20 @@ public sealed class RoutineWriter
         var addresses = routine.Instructions.Select(instruction => instruction.Address).ToHashSet();
         var labels = new SortedSet<uint>(routine.JumpTargets.Where(addresses.Contains));
         var transfer = new RoutineTransfer(addresses, entries, labels);
+        var startsBelowEntry = routine.Instructions.Count > 0 && routine.Instructions[0].Address != routine.Entry;
+        if (startsBelowEntry)
+        {
+            labels.Add(routine.Entry);
+        }
+
         CollectLabels(routine, transfer);
         var body = WriteInstructions(routine, transfer);
-        WriteSignature(source, routine, resumePoints);
+        WriteSignature(source, routine, resumePoints, labels, transfer);
+        if (startsBelowEntry)
+        {
+            source.Append($"{StatementIndent}goto {transfer.Label(routine.Entry)};\n");
+        }
+
         for (var index = 0; index < routine.Instructions.Count; index++)
         {
             var address = routine.Instructions[index].Address;
@@ -125,7 +144,7 @@ public sealed class RoutineWriter
                 source.Append($"{MethodIndent}{transfer.Label(address)}:\n");
             }
 
-            if (resumePoints.Contains(address))
+            if (resumePoints.Contains(address) && labels.Contains(address) is false)
             {
                 source.Append($"{MethodIndent}{ResumeLabel(address)}:\n");
             }
@@ -145,7 +164,7 @@ public sealed class RoutineWriter
         source.Append($"{MethodIndent}}}\n");
     }
 
-    private void WriteSignature(StringBuilder source, Routine routine, SortedSet<uint> resumePoints)
+    private void WriteSignature(StringBuilder source, Routine routine, SortedSet<uint> resumePoints, SortedSet<uint> labels, RoutineTransfer transfer)
     {
         source.Append($"{MethodIndent}public void Routine{routine.Entry:X6}()\n{MethodIndent}{{\n");
         if (resumePoints.Count == 0)
@@ -157,10 +176,20 @@ public sealed class RoutineWriter
         foreach (var point in resumePoints)
         {
             source.Append($"{StatementIndent}    case 0x{point:X}:\n");
-            source.Append($"{StatementIndent}        goto {ResumeLabel(point)};\n");
+            source.Append($"{StatementIndent}        goto {ResumeTarget(point, labels, transfer)};\n");
         }
 
         source.Append($"{StatementIndent}}}\n\n");
+    }
+
+    private string ResumeTarget(uint address, SortedSet<uint> labels, RoutineTransfer transfer)
+    {
+        if (labels.Contains(address))
+        {
+            return transfer.Label(address);
+        }
+
+        return ResumeLabel(address);
     }
 
     private string ResumeLabel(uint address)

@@ -8,8 +8,6 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
     private const ushort PowerOnStatus = 0x2700;
     private const uint ResetVector = 4;
     public const int MasterCyclesPerLine = 3420;
-    public const int LinesPerFrame = 262;
-    public const int MasterCyclesPerFrame = MasterCyclesPerLine * LinesPerFrame;
     private const int MasterCyclesPerInstruction = 56;
     private const int SoundCyclesDivider = 15;
     private const int VerticalInterruptVector = 30;
@@ -50,6 +48,12 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
 
     public GenesisBus Bus { get; }
 
+    public int LinesPerFrame => Bus.Region.LinesPerFrame;
+
+    public int MasterCyclesPerFrame => MasterCyclesPerLine * LinesPerFrame;
+
+    public double FramesPerSecond => (double)Bus.Region.MasterClock / MasterCyclesPerFrame;
+
     public GamePads Pads { get; } = new();
 
     public GenesisRenderer Renderer { get; }
@@ -74,7 +78,7 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
 
     public void EnableSound(Action<short[]> output)
     {
-        Audio = new GenesisAudio(output);
+        Audio = new GenesisAudio(output, Bus.Region.MasterClock);
         Audio.Attach(this);
     }
 

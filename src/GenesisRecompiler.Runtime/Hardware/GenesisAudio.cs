@@ -3,7 +3,7 @@ namespace GenesisRecompiler.Runtime.Hardware;
 public sealed class GenesisAudio
 {
     public const int SampleRate = 44100;
-    private const uint MasterClock = 53693175;
+    private readonly uint masterClock;
     private const int LowPassRange = 26214;
     private const int FmPreamp = 100;
     private const int PendingSamples = 18;
@@ -15,9 +15,10 @@ public sealed class GenesisAudio
     private readonly ushort[] selectedRegisters = new ushort[2];
     private long lastClock;
 
-    public GenesisAudio(Action<short[]> output)
+    public GenesisAudio(Action<short[]> output, uint masterClock)
     {
         this.output = output;
+        this.masterClock = masterClock;
         renderer = new GenesisAudioRenderer(CreatePowerOnFm(), new PsgSynthesizer(PsgSynthesizer.CreatePowerOnState()), 0,
             CreatePipeline(), Deliver);
     }
@@ -159,7 +160,7 @@ public sealed class GenesisAudio
 
     private AudioPipelineState CreatePipeline()
     {
-        return new AudioPipelineState(MasterClock, SampleRate, PowerOnResamplerOffset, 0, 0, new int[PendingSamples], new int[PendingSamples],
+        return new AudioPipelineState(masterClock, SampleRate, PowerOnResamplerOffset, 0, 0, new int[PendingSamples], new int[PendingSamples],
             0, 0, 0, 0, LowPassRange, FmPreamp);
     }
 }
