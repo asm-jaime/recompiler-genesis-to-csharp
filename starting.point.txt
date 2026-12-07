@@ -15,56 +15,58 @@ Main target, in order of importance
   4. Playable: rom.bin in, a C# project out that builds and plays (window, sound, pads, saves).
   5. Standalone: no Ghidra, IDA or other outside tool. Code discovery is the recompiler's own C#.
 
-What works now (2026-12-07)
-  Decoder     every 68000 instruction form; names all sampled vectors like the vector.
-  Writer      one instruction becomes C# against GenesisRecompiler.Runtime.
-  Runtime     RecompiledMachine with pluggable memory; GenesisMemory maps ROM, RAM and devices.
-  Proof       each sampled SingleStepTests vector is written as C#, compiled in memory, run, and must equal
-              the vector or refuse by name (exceptions, BCD, MOVEP, CHK, TRAP, STOP, RESET, line A/F).
-              The full corpus of 317,500 vectors matched or refused by name on 2026-12-05.
-  Discovery   ROM bytes in, RoutineMap out (routines, instructions, calls, unresolved jumps), automatic, no Ghidra:
-              vectors, calls, branches, register-loaded and table jumps, pointer scan, code after routines.
-              Uncharted Waters II: 2639 routines in 0.45 s; Earthworm Jim: 977 (texts.docs/howto.discovery.txt).
-  Routines    RoutineWriter: RoutineMap in, one C# class out, one method per routine with labels, goto, calls and
-              a Call(target) dispatcher. Hand-assembled programs end equal to the reference interpreter. Both
-              ROMs above become C# that compiles with 0 errors (UW II 17.6 MB in 12 s); not yet run as a game.
+How it works
+  Decoder     InstructionDecoder: ROM bytes to 68000 instructions, every instruction form.
+  Discovery   RoutineDiscovery: ROM bytes in, RoutineMap out (routines, instructions, calls, unresolved jumps,
+              code copied into RAM). Entries come from vectors, calls, branches, register-loaded and table
+              jumps, pushed addresses, a pointer scan and code after routines (texts.docs/howto.discovery.txt).
+  Writer      InstructionWriter turns one instruction into C# against GenesisRecompiler.Runtime; RoutineWriter
+              turns a RoutineMap into one class, one method per routine with labels, goto, calls and a
+              Call(target) dispatcher.
   Returns     A callee returning somewhere else (caller's caller, pushed address, stack switch) continues
-              through Run/Resume at recompiled resume points, equal to the reference interpreter.
-              Code copied from ROM into RAM runs as its ROM routine while the RAM bytes equal the ROM bytes.
-  Hardware    GenesisConsole in the runtime: VDP and renderer, YM2612, PSG, Z80, controller ports, SRAM, audio,
-              interrupts and frame timing, NTSC or PAL from the ROM header.
-  Host        GenesisRecompiler.Host: SDL2 window, sound and pads, input settings, button scripts writing PNGs.
-  Project     genesis-recompile ROM_FILE OUTPUT_FOLDER [NAME] writes a stand-alone C# project (its own copy of
-              Runtime and Host). Earthworm Jim and Uncharted Waters II both build and run to gameplay / menus.
-
-What does not exist yet
-  Instructions the runtime refuses (TRAP, BCD, MOVEP, ...) when a game reaches them, goto restructuring, naming.
-  The plan and order are in texts.docs/howto.roadmap.txt.
+              through Run/Resume at recompiled resume points. Code copied from ROM into RAM runs as its ROM
+              routine while the RAM bytes equal the ROM bytes.
+  Runtime     RecompiledMachine (registers, flags, memory access) is what recompiled code calls. GenesisConsole
+              holds the hardware: VDP and renderer, YM2612, PSG, Z80 running the game's own sound driver,
+              controller ports, SRAM, interrupts and frame timing, NTSC or PAL from the ROM header.
+  Host        SDL2 window, sound and pads, input settings, button scripts that run windowless and write PNGs.
+  Project     genesis-recompile ROM_FILE OUTPUT_FOLDER [NAME] writes a stand-alone C# project: the recompiled
+              class, Program.cs, its own copy of the Runtime and Host sources, play and release commands. The ROM
+              is not copied: the game reads the player's rom.bin at start and checks its SHA-1.
+  Proof       The reference interpreter (reference/) is proven by the SingleStepTests vectors. Each sampled
+              vector is written as C#, compiled in memory, run, and must equal the vector or refuse by name.
+              Hand-assembled programs run recompiled and on the reference interpreter must end equal.
 
 Layout
   src/GenesisRecompiler/                   Decoding/ (InstructionDecoder), Discovery/ (RoutineDiscovery),
-                                           Writing/ (InstructionWriter, RoutineWriter)
+                                           Writing/ (InstructionWriter, RoutineWriter, ProjectWriter)
   src/GenesisRecompiler.Runtime/           RecompiledMachine, GenesisMemory, IRecompiledMemory, Hardware/
   src/GenesisRecompiler.Host/              SDL2 window, sound, pads, button scripts (GameHost)
-  src/GenesisRecompiler.Cli/               genesis-recompile: ROM in, stand-alone project out (Writing/ProjectWriter)
+  src/GenesisRecompiler.Cli/               genesis-recompile: ROM in, stand-alone project out
   reference/GenesisRecompiler.Reference/   68000 interpreter, the judge; only tests use it
   tests/GenesisRecompiler.Tests/           all tests; Vectors/ holds the vector reader and helpers
   fixtures/m68000/                         2540 sampled vectors and their provenance
-  texts.docs/                              how-tos, one subject each, .txt only
-  current.task.txt                         the task in front of us
+  texts.docs/                              how-tos, one subject each, .txt only; the plan in howto.roadmap.txt
+  current.task.txt                         the task in front of us: scope, checks, progress
+  resources.history/                       finished task files
 
 Run
-  dotnet test tests/GenesisRecompiler.Tests        about 7 seconds; must stay in seconds
+  dotnet test tests/GenesisRecompiler.Tests        must stay in seconds
   dotnet run --project src/GenesisRecompiler.Cli -- GAME.bin OUT      then: dotnet run -c Release --project OUT -- GAME.bin
   dotnet OUT/bin/Release/net10.0/NAME.dll --script SCRIPT SHOTS GAME.bin   windowless, PNG shots (wait/press/shot)
   In the generated project: command.play.sh (or .ps1) plays rom.bin from its folder; command.release.sh publishes
   a self-contained build with SDL2.dll, play.bat and rom.bin to a folder or an ssh target set in
   command.release.settings (target_host, target_folder; both gitignored there).
-  Earthworm Jim: ../earthworm-jim-as-csharp, released to the games machine D:/buff.game/earthworm-jim-as-csharp.
+
+Local games (never in the repository)
+  Earthworm Jim: generated project at ../earthworm-jim-as-csharp (rom.bin there), released to the games
+  machine D:/buff.game/earthworm-jim-as-csharp.
+  Uncharted Waters II: ../uncharted-waters-nh2-as-csharp/uwnh2.bin.
 
 Where it came from
   Copied from ../uncharted-waters-nh-snes-to-cs-by-unit-tests (branch fast-lane): the reference interpreter
   (src/UwNH.Oracle/M68000), RecompiledMachine (src/UwNH.Core/Recompiled) and the ideas of tools/recompile.py.
-  That project recompiled one game; this one must not depend on it.
+  The hardware and host came from ../uncharted-waters-nh2-as-csharp, stripped of Uncharted Waters.
+  This project depends on neither; they are sources to copy from, never references.
 
 Rules: AGENTS.md. Workflow: texts.docs/howto.take-a-task.txt.

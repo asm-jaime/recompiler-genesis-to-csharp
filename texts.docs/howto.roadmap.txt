@@ -32,3 +32,7 @@ Order matters: each step is proven before the next one builds on it.
 10. Readability: goto to if/while/return (by control-flow analysis, provably the same program), then naming from
    an input file (address -> name), then typed views of RAM. Each step is checked by running the old and new
    output side by side.
+11. Picture from resources (current.task.txt): the VDP shrinks to a port adapter; a video scene (palettes, tiles,
+   planes, sprites, scroll) is drawn instead of raw VRAM; every upload remembers its origin, is extracted to
+   PNG and text files, and the game draws from those files, past the hardware limits when they are true colour.
+12. Sound resources: DAC samples as WAV, music as editable register logs, the Z80 sound driver recompiled.
