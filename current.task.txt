@@ -1,104 +1,110 @@
-CURRENT TASK: picture from resources: the VDP shrinks to a port adapter, graphics become files you can see and edit
+CURRENT TASK: the VDP behind interfaces: ports, clock, video memory and typed table views, same pixels
 STATUS: open
 
 Why
-  A generated game draws through a copy of the Genesis video chip: GenesisVdp keeps VRAM, CRAM and VSRAM as raw
-  bytes, and GenesisRenderer turns those bytes into pixels line by line. Nothing in the output project shows what
-  the pictures are, and nothing can change them except by patching the ROM. Changes are also stuck inside the
-  hardware's limits: 8x8 tiles, four 16-colour palettes, 512 colours.
+  Roadmap step 11 (picture from resources) wants the VDP reduced to a port adapter, with a readable video scene
+  behind it whose uploads remember their origin, can be extracted to files, and can be replaced. Today the parts of
+  the video chip are knotted together, and none of that can be built cleanly:
+  - the 68000 reaches the VDP only through GenesisConsole.Write, then GenesisBus.WriteWord (0xC00000 range),
+    then GenesisVdp.WriteData / WriteControl;
+  - GenesisRenderer reads the raw Vram, Cram, Vsram, Registers and SpriteCache arrays, and hooks VDP events;
+  - GenesisConsole sets VDP timing fields (Line, LineStart, MasterCycles, ActiveHeight) and changes Status and
+    the interrupt flags itself;
+  - GenesisBus and GenesisAudio read Vdp.MasterCycles as the clock of the whole console.
 
-  The VDP cannot be removed completely, and nothing in this task tries to. The recompiled 68000 code is the
-  game's own code, and it draws by writing the VDP ports (registers, data port, DMA). Removing those writes for
-  good means understanding each game screen by screen; that is game-specific work. In this repository it can
-  only come in as input files (rule 3), never as code. Uncharted Waters does that by hand in
-  ../uncharted-waters-nh2-as-csharp/task.sdl-screen.txt.
+  This task is the first step: a pure refactor. Every VDP access goes through a named interface or class, the
+  tables become typed views, and nothing changes what the game does or draws. GenesisRenderer stays the judge:
+  the same pixels before and after, on every test and on both local games. The generated C# does not change;
+  the seams are in the runtime only.
 
-  What this task can do for every game:
-  - The ports stay, as a thin adapter.
-  - Behind them, a readable video scene replaces the raw bytes: palettes, tiles, planes, sprites, scroll.
-  - Every tile and palette upload remembers where it came from.
-  - Those uploads are written out as PNG and text files.
-  - The game draws from those files when they exist. An edit shows up in the game, and a true-colour or larger
-    replacement is drawn past the hardware limits.
+The tables are views, not separate stores
+  Plane A, plane B, the window, the sprite table and the horizontal scroll table sit wherever registers 2, 3, 4,
+  5 and 13 point. Games move them (double-buffered planes), overlap them (the sprite table inside a plane area)
+  and stream tiles into areas that held a table before. Games also read VRAM back (data port reads, VRAM copy DMA).
+  So VRAM stays one store, byte for byte, and each table is a typed view that reads it through the current
+  registers when asked. Origins (next task) will live in a side array over that same store.
 
-Scope
-  1. Video scene (src/GenesisRecompiler.Runtime/Video/). VideoScene is read from the VDP state. It holds:
-     - palettes: 4 lines x 16 colours, as RGB;
-     - patterns: tile number, then 8x8 colour indices;
-     - planes A, B and window: cells with tile, palette line, priority and flips;
-     - sprites, in link order;
-     - scroll: per line, per cell and per two columns;
-     - display mode: width, interlace, shadow/highlight, backdrop.
-     SceneRenderer draws from the scene only; it never reads VRAM bytes. Mid-frame changes (horizontal interrupt
-     code that changes scroll, registers or palette) go into the scene per line. GenesisRenderer stays until
-     SceneRenderer draws the same pixels on every test and on both local games; then GenesisRenderer is deleted.
-  2. Uploads with an origin. Every VRAM pattern write and every CRAM write belongs to an upload:
-     - a DMA from ROM is named by its source address and length (rom-0A1B20);
-     - a DMA from RAM, or a run of data-port writes, is named by the SHA-1 of its bytes (ram-3F2A91C0).
-     A data-port run ends when the game sets a new address. Each scene tile knows its upload and its offset in
-     it. DMA fill and VRAM copy keep the origin of the bytes they repeat or move.
-  3. Extraction. Windowless: `NAME --extract SCRIPT_FILE RESOURCES_FOLDER [ROM_FILE]`. In the window: one key
-     (added to the input settings) saves everything seen so far. Each run adds what it has not seen before:
-       resources/graphics/ORIGIN.png   4-bit indexed PNG; the tiles of the upload in 16 columns, in upload order;
-                                       PLTE holds the palette line the tiles were first drawn with
-       resources/palettes/ORIGIN.txt   one colour per line, #RRGGBB, in CRAM order
-       resources/resources.txt         one line per file: file, origin, tiles or colours, first frame seen
-     A names file, resources/names.txt (origin = name), is input. A named origin is written as NAME.png.
-     Extraction never overwrites a file that already exists, so edits survive later runs.
-  4. Loading back, at draw time only. At start the game reads resources/. The game still uploads its original
-     bytes, so RAM, VRAM, CRAM and every register stay equal to the original program, byte for byte; only
-     SceneRenderer, when it draws a tile or colour whose upload has a file, takes the pixels or colours from that
-     file. Unchanged files give the same frame, pixel for pixel. A recoloured or redrawn tile shows up in the game.
-     A palette computed at run time (fades, flashes) has no file of its own; a replaced picture follows it by the
-     change from the extracted palette to the current one.
-  5. Past the hardware limits. A graphics file saved as true colour (RGB or RGBA), or larger by a whole factor
-     (2x, 4x), is drawn by SceneRenderer straight from the PNG, for the tiles that came from that upload. The
-     game still uploads the original indices, so its own logic sees the same VRAM. The window and the PNG shots
-     render at the largest factor in use. Alpha 0 means transparent.
-  6. The VDP as a port adapter. GenesisVdp keeps only what game code can observe through the ports: the
-     register, data and control port protocol, DMA and its busy and wait timing, status, and the HV counter.
-     Everything about drawing leaves it. Measure which timing each local game reads (status polls, HV counter
-     reads, DMA waits) and write the counts below. Removing timing is a later task, and only with that proof.
-  The generated .gitignore gains resources/: it holds the game's own pictures. No extracted file ever enters this
-  repository; tests use hand-assembled programs only.
+Scope (new folder src/GenesisRecompiler.Runtime/Video/, one type per file)
+  1. IVideoPorts: everything the 68000 can observe, called by GenesisBus:
+     WriteData, WriteControl, ReadData, ReadStatus(readDelay), ReadCounter.
+     GenesisVdp implements it and keeps only the protocol: address and code latch, the pending second control
+     word, FIFO, DMA and its timing, status, HV counter. Named methods replace the console's raw Status changes:
+     EnterVerticalBlank, LeaveVerticalBlank, RaiseVerticalInterrupt, AcknowledgeVerticalInterrupt,
+     RaiseHorizontalInterrupt, AcknowledgeHorizontalInterrupt.
+  2. VideoClock: one instance owned by GenesisConsole, given to the VDP and the bus: MasterCycles, Line,
+     LineStart, FrameStart, ActiveHeight, LinesPerFrame. The YM2612 and GenesisAudio read the clock, not the VDP.
+  3. IVideoMemory: what the port adapter writes once a port write is decoded: WriteVram(address, byte),
+     WriteCram(address, packed), WriteVsram(address, value), WriteRegister(register, value), and the matching
+     reads. VideoMemory implements it and owns the arrays and the sprite cache (the sprite cache logic of
+     WriteVramByte moves here: it only affects drawing). DMA fill and VRAM copy go through it. This is the seam
+     where the next task adds BeginUpload(origin).
+  4. VideoRegisters: typed reads of the register file: AutoIncrement, DmaLength, DmaSource, DmaKind, WideMode,
+     DisplayEnabled, Mode5, PlaneATable, PlaneBTable, WindowTable, SpriteTable, HorizontalScrollTable,
+     PlaneColumns, PlaneRows, HorizontalScrollMode, ColumnVerticalScroll, WindowColumn, WindowRow, Backdrop,
+     ShadowHighlight, HorizontalInterruptCounter. The bit masks are copied exactly from GenesisVdp and
+     GenesisRenderer.
+  5. Table views, sealed classes (not interfaces, so the per-pixel path stays fast), grouped in VideoScene and
+     reached as console.Video:
+     - PaletteTable: Packed(line, index), Rgb(line, index, intensity);
+     - PatternTable: Pixel(tile, column, row);
+     - NameTable, one each for plane A, plane B and window: Cell(column, row) gives a CellAttribute
+       (Tile, PaletteLine, Priority, HorizontalFlip, VerticalFlip);
+     - SpriteTable: Entry(link) gives a SpriteEntry (vertical position, size and link from the sprite cache;
+       horizontal position and attribute from VRAM, the same split as the hardware);
+     - HorizontalScrollTable: Line(line) gives the plane A and plane B values;
+     - VerticalScrollTable: Column(column) gives the plane A and plane B values.
+  6. GenesisRenderer takes VideoMemory and VideoRegisters instead of GenesisVdp. Its logic does not change.
+  7. CountingVideoPorts, a decorator on IVideoPorts: counts status reads, HV counter reads and DMA waits. It is
+     the measurement roadmap step 11 needs before any timing can be removed. Wired in for local runs only.
 
-Checks (fast tests; hand-assembled programs that write a few tiles, a palette, planes and sprites)
-  - video_scene_should_hold_the_tiles_planes_sprites_and_palettes_a_program_writes
-  - scene_renderer_should_draw_the_same_pixels_as_the_hardware_renderer (planes, scroll, window, sprites,
-    shadow/highlight, a horizontal interrupt that changes scroll mid-frame)
-  - vram_uploads_should_name_a_dma_from_rom_by_its_source_address
-  - vram_uploads_should_name_data_port_writes_by_their_content
-  - resource_extraction_should_write_an_indexed_png_and_a_palette_for_each_upload
-  - resource_extraction_should_not_overwrite_an_existing_file
-  - resource_loading_should_draw_the_same_frame_from_unchanged_resources
-  - resource_loading_should_draw_an_edited_tile
-  - resource_loading_should_leave_ram_and_vram_equal_to_the_original_program
-  - resource_loading_should_draw_a_true_colour_replacement_over_the_tiles_it_covers
-  - project_writer_should_write_a_project_whose_sources_compile stays green with the new sources
+Checks (fast tests; hand-assembled programs, built like the tests in GenesisConsoleTests.cs)
+  - video_scene_should_hold_the_tiles_planes_sprites_and_palettes_a_program_writes: the program writes a
+    palette, two tiles, plane A and B cells, one sprite and scroll values, then moves the plane A base; the
+    asserts read only through console.Video (CellAttribute, SpriteEntry, Rgb, scroll), the moved plane included.
+  - video_ports_should_route_decoded_writes_to_video_memory: data port VRAM, CRAM and VSRAM writes, a register
+    write and a DMA fill arrive in VideoMemory at the decoded addresses.
+  - video_ports_should_count_status_reads_counter_reads_and_dma_waits
+  - the three GenesisConsoleTests and project_writer_should_write_a_project_whose_sources_compile stay green
+    (the generated project gets its own copy of the new Video/ sources).
   Local only, not tests:
-  - Earthworm Jim and Uncharted Waters II: for every shot of their button scripts, SceneRenderer equals
-    GenesisRenderer (PNG checksums).
-  - Earthworm Jim: extract while the script runs. Count the files, recolour Jim's sheet in a paint program, and
-    see the recoloured Jim in the window.
-  - Draw one picture again at 2x in true colour and see it sharp in the window.
+  - Before the first change, record the PNG checksums of every button-script shot of Earthworm Jim and
+    Uncharted Waters II (kept outside the repository). After the refactor the checksums are equal.
+  - Run both games with CountingVideoPorts and write the counts below.
 
 Done when
-  The checks pass and the suite stays in seconds. GenesisRenderer is gone. GenesisVdp holds no drawing code.
-  Both local games play the same as before. Earthworm Jim's extracted graphics can be opened, edited and seen in
-  the game. The results are written below.
+  The checks pass and the suite stays in seconds. GenesisRenderer and GenesisConsole no longer touch GenesisVdp
+  fields or arrays; the bus reaches the VDP only through IVideoPorts. Both local games give the same shots and
+  play the same. The counts and results are written below.
 
-Not in this task (next ones, from texts.docs/howto.roadmap.txt)
-  - Sound resources: DAC samples as WAV, music as editable register logs, the Z80 sound driver recompiled like
-    the 68000 code instead of interpreted.
-  - Fewer machine helpers in the generated C# (flags only where read, typed RAM): readability, roadmap step 10.
-  - Meaning per game (maps, sprites by name, text): names and layouts as input files, game by game.
-  - Instructions the runtime still refuses (TRAP, BCD, MOVEP) when a game reaches them.
+Next tasks, on these seams (the rest of roadmap step 11)
+  1. SceneRenderer draws from the table views only, still one line at each line event (so horizontal interrupt
+     changes mid-frame are drawn as now). It must equal GenesisRenderer on every test and both games; then
+     GenesisRenderer is deleted.
+  2. Uploads with an origin: a DMA from ROM is named by source address and length (rom-0A1B20); a DMA from RAM
+     or a run of data-port writes by the SHA-1 of its bytes (ram-3F2A91C0). A run ends when the game sets a new
+     address. Each tile knows its upload and offset; fill and copy keep the origin of the bytes they repeat or move.
+  3. Extraction: `NAME --extract SCRIPT_FILE RESOURCES_FOLDER [ROM_FILE]` and one key in the window write
+     resources/graphics/ORIGIN.png (4-bit indexed, 16 tiles per row, PLTE from the first palette line used),
+     resources/palettes/ORIGIN.txt (#RRGGBB per line) and resources/resources.txt; resources/names.txt names
+     origins. An existing file is never overwritten. The generated .gitignore gains resources/.
+  4. Loading back at draw time only: RAM, VRAM, CRAM and registers stay equal to the original program; only
+     SceneRenderer takes pixels and colours from the files. Unchanged files give the same frame. Run-time
+     palettes (fades) carry over to replaced pictures by their change from the extracted palette.
+  5. Past the hardware limits: true-colour or 2x/4x PNGs drawn straight from the file; alpha 0 is transparent;
+     window and shots render at the largest factor in use.
+  6. Timing removal, only where the counts of this task prove a game never observes it.
+
+Not in this task
+  - Typed VDP calls in the generated C# (Video.SetRegister instead of a write to 0xC00004): a readability step
+    on top of IVideoPorts, roadmap step 10.
+  - Sound resources, the Z80 driver recompiled, meaning per game, refused instructions (roadmap 4, 12 and later).
 
 Start
-  Read src/GenesisRecompiler.Runtime/Hardware/GenesisVdp.cs (WriteData, AdvanceDma, WriteVramByte) and
-  GenesisRenderer.cs (RenderLine, ReadPlanePixel, RenderSprites, ReadTilePixel). The first test is
-  video_scene_should_hold_the_tiles_planes_sprites_and_palettes_a_program_writes, built like the tests in
-  tests/GenesisRecompiler.Tests/GenesisConsoleTests.cs (HandAssembledRom, ConsoleProgram.RunFrames).
+  Record the baseline shot checksums of both games first. Then write
+  video_scene_should_hold_the_tiles_planes_sprites_and_palettes_a_program_writes and see it fail. Then extract
+  VideoClock, VideoMemory, VideoRegisters, IVideoPorts and the interrupt methods out of
+  src/GenesisRecompiler.Runtime/Hardware/GenesisVdp.cs, moving GenesisBus, GenesisConsole, GenesisAudio and
+  GenesisRenderer onto them, and run all tests after each move.
   Local games: Earthworm Jim at ../earthworm-jim-as-csharp (rom.bin there; regenerate with
   `dotnet run --project src/GenesisRecompiler.Cli -- ROM ../earthworm-jim-as-csharp`). The Uncharted Waters ROM
   is ../uncharted-waters-nh2-as-csharp/uwnh2.bin.
