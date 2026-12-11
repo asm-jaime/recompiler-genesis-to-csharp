@@ -12,17 +12,16 @@ public sealed class GenesisBus : IZ80Bus
     private bool resetReleased;
     private bool soundBankReading;
 
-    public GenesisBus(byte[] cartridge, VideoClock clock, IVideoPorts video, IVideoTiming videoTiming)
-        : this(new GenesisCartridge(cartridge), clock, video, videoTiming)
+    public GenesisBus(byte[] cartridge, VideoClock clock, IVideoPorts video)
+        : this(new GenesisCartridge(cartridge), clock, video)
     {
     }
 
-    public GenesisBus(GenesisCartridge cartridge, VideoClock clock, IVideoPorts video, IVideoTiming videoTiming)
+    public GenesisBus(GenesisCartridge cartridge, VideoClock clock, IVideoPorts video)
     {
         this.cartridge = cartridge.Bytes;
         Clock = clock;
         Video = video;
-        VideoTiming = videoTiming;
         Region = new GenesisRegionReader().Read(this.cartridge);
         if (this.cartridge.Length >= 0x1BC && this.cartridge[0x1B0] == 'R' && this.cartridge[0x1B1] == 'A')
         {
@@ -41,7 +40,6 @@ public sealed class GenesisBus : IZ80Bus
     public uint SramEnd { get; }
     public VideoClock Clock { get; }
     public IVideoPorts Video { get; internal set; }
-    public IVideoTiming VideoTiming { get; internal set; }
     public GenesisYm2612 Ym2612 { get; } = new();
     public GenesisPsg Psg { get; } = new();
     public ControllerPorts Controllers { get; } = new();
@@ -50,7 +48,6 @@ public sealed class GenesisBus : IZ80Bus
     public bool Z80Running => resetReleased && busRequested is false;
     public bool Z80ResetReleased => resetReleased;
     public bool Z80BusRequested => busRequested;
-    public bool Z80WaitingForDma { get; set; }
     public Action? Z80Reset { get; set; }
     public Action? Z80Resumed { get; set; }
     public Action? SynchronizeZ80 { get; set; }
@@ -418,13 +415,6 @@ public sealed class GenesisBus : IZ80Bus
 
     private void RequestMainBus()
     {
-        var requestCycles = FrameStart + SoundMasterCycles + SoundAccessCycles * 15L;
-        var grantedCycles = VideoTiming.WaitForMainBus(requestCycles);
-        if (grantedCycles > requestCycles)
-        {
-            SoundMasterCycles += grantedCycles - requestCycles;
-            Z80WaitingForDma = VideoTiming.MainBusDmaActive;
-        }
         MainBusWait?.Invoke((int)(((SoundMasterCycles + SoundAccessCycles * 15L) % 7 + 72) / 7 * 7));
         SoundMasterCycles += 45;
     }

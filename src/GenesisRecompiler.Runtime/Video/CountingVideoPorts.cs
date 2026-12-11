@@ -1,6 +1,6 @@
 namespace GenesisRecompiler.Runtime.Video;
 
-public sealed class CountingVideoPorts(IVideoPorts ports, IVideoTiming timing, VideoClock clock) : IVideoPorts, IVideoTiming
+public sealed class CountingVideoPorts(IVideoPorts ports, VideoClock clock) : IVideoPorts
 {
     public long StatusReads { get; private set; }
     public long CounterReads { get; private set; }
@@ -8,13 +8,6 @@ public sealed class CountingVideoPorts(IVideoPorts ports, IVideoTiming timing, V
     public long DataWrites { get; private set; }
     public long ControlWrites { get; private set; }
     public long ActiveDisplayWrites { get; private set; }
-    public long ProcessorWaits { get; private set; }
-    public long ProcessorWaitCycles { get; private set; }
-    public long MainBusWaits { get; private set; }
-    public long MainBusWaitCycles { get; private set; }
-
-    public bool MainBusDmaActive => timing.MainBusDmaActive;
-    public long MainBusDmaEnd => timing.MainBusDmaEnd;
 
     public void WriteData(ushort value)
     {
@@ -48,33 +41,10 @@ public sealed class CountingVideoPorts(IVideoPorts ports, IVideoTiming timing, V
         return ports.ReadCounter();
     }
 
-    public long WaitForProcessor(long cycles)
-    {
-        var until = timing.WaitForProcessor(cycles);
-        if (until > cycles)
-        {
-            ProcessorWaits++;
-            ProcessorWaitCycles += until - cycles;
-        }
-        return until;
-    }
-
-    public long WaitForMainBus(long cycles)
-    {
-        var until = timing.WaitForMainBus(cycles);
-        if (until > cycles)
-        {
-            MainBusWaits++;
-            MainBusWaitCycles += until - cycles;
-        }
-        return until;
-    }
-
     public string Report()
     {
         return $"video ports: {StatusReads} status reads, {CounterReads} counter reads, {DataReads} data reads, "
-            + $"{DataWrites} data writes, {ControlWrites} control writes, {ActiveDisplayWrites} writes during active display, "
-            + $"{ProcessorWaits} processor waits ({ProcessorWaitCycles} cycles), {MainBusWaits} sound bus waits ({MainBusWaitCycles} cycles)";
+            + $"{DataWrites} data writes, {ControlWrites} control writes, {ActiveDisplayWrites} writes during active display";
     }
 
     private void CountActiveDisplayWrite()

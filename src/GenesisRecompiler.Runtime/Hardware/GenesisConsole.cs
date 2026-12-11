@@ -19,7 +19,6 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
     private readonly Z80Cpu sound;
     private readonly VideoPortAdapter vdp;
     private readonly VideoRegisters registers;
-    private IVideoTiming videoTiming;
     private VideoUploadRecorder? uploadRecorder;
     private bool markUploadsDrawn;
     private readonly List<(long Time, Action Action)> events = [];
@@ -38,8 +37,7 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
         VideoMemory = new VideoMemory();
         registers = VideoMemory.Registers;
         vdp = new VideoPortAdapter(Clock, VideoMemory, registers);
-        videoTiming = vdp;
-        Bus = new GenesisBus(rom, Clock, vdp, vdp);
+        Bus = new GenesisBus(rom, Clock, vdp);
         Clock.LinesPerFrame = Bus.Region.LinesPerFrame;
         vdp.ReadDmaWord = address => Bus.ReadWord(address, M68000AccessKind.Read, true);
         Video = new VideoScene(VideoMemory);
@@ -89,10 +87,8 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
 
     public CountingVideoPorts CountVideoAccesses()
     {
-        var counting = new CountingVideoPorts(Bus.Video, videoTiming, Clock);
+        var counting = new CountingVideoPorts(Bus.Video, Clock);
         Bus.Video = counting;
-        Bus.VideoTiming = counting;
-        videoTiming = counting;
         return counting;
     }
 
@@ -138,7 +134,7 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
 
     public void Instruction(RecompiledMachine executing, uint address)
     {
-        cycles = videoTiming.WaitForProcessor(cycles + Bus.AdditionalMasterCycles) + MasterCyclesPerInstruction;
+        cycles += Bus.AdditionalMasterCycles + MasterCyclesPerInstruction;
         Bus.AdditionalMasterCycles = 0;
         FinishInstructionStart(executing, address);
     }
@@ -335,20 +331,6 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
         Clock.Line = line;
         Clock.LineStart = start;
         Clock.MasterCycles = start;
-        if (line <= Clock.ActiveHeight || line == LinesPerFrame - 1)
-        {
-            var waitingForDma = videoTiming.MainBusDmaActive;
-            vdp.AdvanceDma();
-            if (waitingForDma)
-            {
-                cycles = videoTiming.WaitForProcessor(cycles);
-                if (Bus.Z80WaitingForDma)
-                {
-                    soundCycles = videoTiming.MainBusDmaEnd;
-                    Bus.Z80WaitingForDma = videoTiming.MainBusDmaActive;
-                }
-            }
-        }
     }
 
     private void TickHorizontalCounter(bool decrement)
@@ -387,11 +369,6 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
 
     private void RunSound(long target)
     {
-        if (Bus.Z80WaitingForDma)
-        {
-            return;
-        }
-
         if (Bus.Z80Running is false)
         {
             soundCycles = target;

@@ -47,13 +47,13 @@ public sealed class VideoPortsTests
     }
 
     [Test]
-    public void video_ports_should_count_status_reads_counter_reads_and_dma_waits()
+    public void video_ports_should_count_status_reads_counter_reads_and_control_writes_and_finish_a_dma_at_once()
     {
         // Arrange
         var clock = new VideoClock();
         var memory = new VideoMemory();
-        var vdp = new GenesisVdp(clock, memory, memory.Registers) { ReadDmaWord = _ => 0x1111 };
-        var counting = new CountingVideoPorts(vdp, vdp, clock);
+        var adapter = new VideoPortAdapter(clock, memory, memory.Registers) { ReadDmaWord = _ => 0x1111 };
+        var counting = new CountingVideoPorts(adapter, clock);
 
         // Act
         counting.ReadStatus(0);
@@ -63,12 +63,10 @@ public sealed class VideoPortsTests
         {
             counting.WriteControl(command);
         }
-        var resumed = counting.WaitForProcessor(10);
-        counting.WaitForProcessor(100);
 
         // Assert
         (counting.StatusReads, counting.CounterReads, counting.ControlWrites).Should().Be((2L, 1L, 9L));
-        (counting.ProcessorWaits, counting.ProcessorWaitCycles, resumed).Should().Be((1L, 72L, 82L));
         Enumerable.Range(0, 4).Select(memory.ReadVram).Should().Equal(0x11, 0x11, 0x11, 0x11);
+        (memory.ReadRegister(19), memory.ReadRegister(20)).Should().Be(((byte)0, (byte)0));
     }
 }

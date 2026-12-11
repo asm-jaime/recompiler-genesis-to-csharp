@@ -1,6 +1,6 @@
 namespace GenesisRecompiler.Runtime.Video;
 
-public sealed class VideoPortAdapter : IVideoPorts, IVideoTiming
+public sealed class VideoPortAdapter : IVideoPorts
 {
     private const int CyclesPerLine = 3420;
     private const int VerticalBlankStatus = 8;
@@ -35,19 +35,6 @@ public sealed class VideoPortAdapter : IVideoPorts, IVideoTiming
     public bool VerticalInterruptPending { get; private set; }
     public Action? InterruptChanged { get; set; }
     public Func<uint, ushort>? ReadDmaWord { get; set; }
-    public bool MainBusDmaActive => false;
-    public long MainBusDmaEnd => 0;
-
-    public long WaitForProcessor(long cycles)
-    {
-        return cycles;
-    }
-
-    public long WaitForMainBus(long cycles)
-    {
-        return cycles;
-    }
-
     public void BeginFrame(long cycles)
     {
         clock.FrameStart = cycles;
@@ -82,10 +69,6 @@ public sealed class VideoPortAdapter : IVideoPorts, IVideoTiming
     public void AcknowledgeHorizontalInterrupt()
     {
         HorizontalInterruptPending = false;
-    }
-
-    public void AdvanceDma()
-    {
     }
 
     public void WriteControl(ushort value)
