@@ -1,6 +1,6 @@
 CURRENT TASK: C# without the VDP: the generated game draws through a typed video scene and SDL only; GenesisVdp (port
   protocol, command latch, FIFO, DMA cycle timing, beam counter) is gone from the generated project
-STATUS: open, not started. The user asked (2026-12-12): "c# without VDP. Only SDL." The previous task
+STATUS: open, the console runs on VideoPortAdapter; waiting for the user's approval on baselines and one test. The user asked (2026-12-12): "c# without VDP. Only SDL." The previous task
   (resources.history/task.png-loading-and-named-video.txt) named ports and commands but left GenesisVdp running
   every game; this task removes it.
 
@@ -58,4 +58,21 @@ Checks (fast tests)
   Local: compare-examples.sh every game interpreter-equal; run-examples.sh shots; the speed of the long script.
 
 PROGRESS
-  (none)
+  - Done first (it is what removes the chip): VideoPortAdapter (Runtime/Video) replaces GenesisVdp in GenesisConsole
+    (commit b446387). It decodes the port words (two-word address command, register writes) into IVideoMemory writes;
+    DMA from memory, fill and copy finish when started; status = FIFO empty, vertical blank, vertical interrupt
+    pending, horizontal blank from the line clock; the HV counter from the line clock. No FIFO, access slots, DMA bus
+    stall, counter latch on register 1, Mode 4 path or odd-frame bits.
+  - 93 tests green with it (SceneRendererTests frame hashes unchanged). compare-examples.sh: all six games
+    "interpreter: equal for 1011 frames".
+  - run-examples.sh: SHOTS DIFFER for all six. Looked at every changed shot: normal frames; the differences are game
+    state drifting with the timing (paddle and ball positions in pong, blinking "GAME OVER" in breakout, enemy and
+    star positions in space-shooter, a few cells in battle-4tris and snake). The old pong shots had a slanted top
+    wall, a DMA tear in mid-frame, which is gone. Baselines not re-recorded: needs the user's approval.
+  - VideoUploadTests and VideoPortsTests now drive VideoPortAdapter and pass, except
+    video_ports_should_count_status_reads_counter_reads_and_dma_waits: it asserts a 72-cycle processor wait after a
+    DMA, chip timing the adapter does not have. Kept on GenesisVdp until the user decides (change it to expect no
+    wait, or delete it with GenesisVdp).
+  Next: after approval re-record tests.e2e/baseline, change or delete that test, delete GenesisVdp.cs and the DMA
+  wait plumbing (IVideoTiming, Z80WaitingForDma, WaitForProcessor); then the typed scene operations and the writer
+  lowering of the stages above; then the project writer check that no chip source is copied.
