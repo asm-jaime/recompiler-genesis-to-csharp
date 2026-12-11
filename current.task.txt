@@ -8,6 +8,9 @@ Why
   the game, and sees the edited tiles wherever the game draws those patterns. The game itself does not change: VRAM,
   CRAM, registers and every value the 68000 or Z80 can read stay the original bytes; only the pixels SceneRenderer
   samples change. Unchanged files must give exactly the original picture.
+  The edit is not free painting: texts.docs/howto.change-png-resource.txt tells a person what they may change (indices
+  in an indexed PNG, same size, same layout, same name) and what the game does with it. That how-to is the contract
+  of this task: the code does what it says, and where the code has to differ, the how-to changes in the same commit.
 
 What a replacement is (indexed only)
   - A replaced pattern is 8 x 8 pixel indices 0 to 15 taken from an edited PNG. Index 0 is transparent, as in a
@@ -19,7 +22,8 @@ What a replacement is (indexed only)
   - Composed tiles: graphics/composed-XXXXXXXX.png and its layout ("tile-XXXXXXXX x X y Y"); a composed tile is keyed
     by the SHA-1 of its 32 original bytes, so it replaces any VRAM tile with exactly those bytes.
   - A file that is not 4-bit or 8-bit indexed, is interlaced, has an index above 15 in a used tile, or is smaller than
-    its layout, is refused with one line naming the file and the reason; the other files still load.
+    its layout, is refused with one line naming the file and the reason, ending with
+    "see texts.docs/howto.change-png-resource.txt"; the other files still load.
 
 When a VRAM tile takes a replacement (the stale rule)
   - Provenance comes from VideoUploadRecorder (already wired in play for F12; wired in --script when resources load).
@@ -67,6 +71,9 @@ Checks (fast tests, hand-assembled programs like SceneRendererTests and Resource
   - Edit one graphic of Earthworm Jim (for example swap two indices in one animation frame of Jim), run the short
     script: only the shots where that graphic is drawn change, and they change only there. Look at them.
   - Play speed with resources loaded, timings written below.
+  - Follow howto.change-png-resource.txt step by step once as a person would (GIMP or another indexed editor if one
+    is installed, otherwise a small script that swaps indices): every command and message it names exists and reads
+    as written. Save one PNG as RGB on purpose: it is refused with the reason, the rest loads.
 
 Steps
   1. Move the PNG reader into the host, with its round-trip test.
@@ -74,6 +81,8 @@ Steps
   3. PatternArtwork and ResourceLoader; the unchanged-files test first (it must fail before ReplacedPatterns exists).
   4. ReplacedPatterns with provenance, the stale rule and the cache; then the other tests one by one.
   5. Host wiring (load next to ROM_FILE, --original, report); local gate; timings.
+  6. Walk the how-to; fix the code or the how-to until they agree. starting.point.txt gains the --original command
+     and one line on resources loaded next to the ROM.
 
 Done when
   The checks pass, both local games draw the baseline shots with their unchanged resources loaded and with
@@ -84,6 +93,23 @@ Not in this task
   - True colour or RGBA artwork, larger tiles (2x, 4x), replacement palette files, resources/names.txt.
   - Step C (VDP as a thin decoder of port writes) and step D (generated code calling the video API).
   - Sound resources.
+
+Start
+  Read starting.point.txt, AGENTS.md, texts.docs/howto.change-png-resource.txt, then
+  resources.history/task.graphics-extraction.txt and task.scene-renderer.txt (what exists), section 9 to 12 of
+  resources.history/recommendation.vdp-transformation.txt (resources, palettes, transparency, codec), and the code:
+  src/GenesisRecompiler.Runtime/Video/SceneRenderer.cs, VideoUploadRecorder.cs, PatternTable.cs,
+  src/GenesisRecompiler.Host/ResourceExtractor.cs, IndexedPngWriter.cs, GameHost.cs, and
+  tests/GenesisRecompiler.Tests/SceneRendererTests.cs, ResourceExtractionTests.cs, IndexedPngReader.cs.
+  Run `dotnet test tests/GenesisRecompiler.Tests` (72 green, about 10 s) and
+  `artifacts/baseline/run-shots.sh /tmp/resources-check` (four "shots equal") before the first change.
+  Local games: ../earthworm-jim-as-csharp (rom.bin and an extracted resources/ there) and
+  ../uncharted-waters-nh2-as-csharp/uwnh2.bin. Careful: ../uncharted-waters-nh2-as-csharp/resources/ is that
+  project's own folder (graphics/, palettes/, maps/, no resources.txt), not an extraction. Never extract into it or
+  write next to that ROM: copy uwnh2.bin to a scratch folder (for example /tmp/uw2-game/uwnh2.bin), extract there
+  with the long script, and point run-shots.sh at that copy. Loading only reads a folder that holds resources.txt.
+  Note: run-shots.sh runs the scripts with the ROM path of each game, so once loading exists it loads the resources/
+  next to that ROM; add --original to it for the baseline run and keep a second run with the resources loaded.
 
 PROGRESS
   (none)
