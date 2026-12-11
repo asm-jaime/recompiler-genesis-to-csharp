@@ -213,6 +213,7 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
 
         Console.WriteLine($"script ran {console.Frames} frames; {shots} shots in {outputFolder}");
         Console.WriteLine(videoAccesses.Report());
+        Console.WriteLine(console.Bus.SoundWrites.Report());
         if (replaced is not null)
         {
             Console.WriteLine($"pixels drawn from edited graphics: {replaced.ReplacedPixels}");

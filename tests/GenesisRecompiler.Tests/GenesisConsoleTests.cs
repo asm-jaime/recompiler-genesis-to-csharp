@@ -89,4 +89,32 @@ public sealed class GenesisConsoleTests
         (words[4] & 0x208).Should().Be(0x200);
         recompiled.Bus.Ram.Should().Equal(interpreted.Bus.Ram);
     }
+
+    [Test]
+    public void genesis_console_should_count_sound_chip_writes_by_processor()
+    {
+        // Arrange
+        var soundProgram = new byte[] { 0x3E, 0x2A, 0x32, 0x00, 0x40, 0x3E, 0x80, 0x32, 0x01, 0x40, 0x3E, 0x81, 0x32, 0x01, 0x40, 0x3E, 0x9F, 0x32, 0x11, 0x7F, 0x76 };
+        var program = new VideoPortProgram()
+            .Words(0x33FC, 0x0100, 0x00A1, 0x1100, 0x33FC, 0x0100, 0x00A1, 0x1200)
+            .Words(0x13FC, 0x002B, 0x00A0, 0x4000, 0x13FC, 0x0080, 0x00A0, 0x4001)
+            .Words(0x13FC, 0x002A, 0x00A0, 0x4000, 0x13FC, 0x0040, 0x00A0, 0x4001)
+            .Words(0x13FC, 0x009F, 0x00C0, 0x0011);
+        for (var index = 0; index < soundProgram.Length; index++)
+        {
+            program.Words(0x13FC, soundProgram[index], 0x00A0, (ushort)index);
+        }
+
+        var rom = program.Words(0x33FC, 0x0000, 0x00A1, 0x1200, 0x33FC, 0x0000, 0x00A1, 0x1100, 0x33FC, 0x0100, 0x00A1, 0x1200).Build();
+
+        // Act
+        var console = new ConsoleProgram().RunFrames(rom, 3);
+
+        // Assert
+        var counts = console.Bus.SoundWrites;
+        (counts.MainFm, counts.MainDac, counts.MainPsg, counts.MainZ80Ram).Should().Be((4L, 1L, 1L, 21L));
+        (counts.SoundFm, counts.SoundDac, counts.SoundPsg).Should().Be((3L, 2L, 1L));
+        counts.Report().Should().Be("sound chips: FM 7 port writes (4 from the 68000, 3 from the Z80), DAC samples 1 from the 68000 and 2 from the Z80, "
+            + "PSG 2 writes (1 from the 68000, 1 from the Z80), 21 bytes of Z80 RAM written by the 68000");
+    }
 }
