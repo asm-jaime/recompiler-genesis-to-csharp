@@ -6,11 +6,11 @@ namespace GenesisRecompiler.Host;
 public sealed class IndexedPngWriter
 {
     private const byte NoFilter = 0;
-    private const byte BitDepth = 4;
+    private const int DefaultBitDepth = 4;
     private const byte IndexedColour = 3;
     private const byte Transparent = 0;
 
-    public void Write(string path, int width, int height, byte[] indices, int[] paletteRgb)
+    public void Write(string path, int width, int height, byte[] indices, int[] paletteRgb, int bitDepth = DefaultBitDepth)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         using var file = File.Create(path);
@@ -18,12 +18,12 @@ public sealed class IndexedPngWriter
         var header = new byte[13];
         BinaryPrimitives.WriteInt32BigEndian(header, width);
         BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4), height);
-        header[8] = BitDepth;
+        header[8] = (byte)bitDepth;
         header[9] = IndexedColour;
         WriteChunk(file, "IHDR", header);
         WriteChunk(file, "PLTE", Palette(paletteRgb));
         WriteChunk(file, "tRNS", [Transparent]);
-        WriteChunk(file, "IDAT", Compressed(width, height, indices));
+        WriteChunk(file, "IDAT", Compressed(width, height, indices, bitDepth));
         WriteChunk(file, "IEND", []);
     }
 
@@ -40,9 +40,9 @@ public sealed class IndexedPngWriter
         return palette;
     }
 
-    private byte[] Compressed(int width, int height, byte[] indices)
+    private byte[] Compressed(int width, int height, byte[] indices, int bitDepth)
     {
-        var rowLength = (width + 1) / 2;
+        var rowLength = (width * bitDepth + 7) / 8;
         var row = new byte[rowLength];
         using var output = new MemoryStream();
         using (var zlib = new ZLibStream(output, CompressionLevel.Optimal, true))
@@ -52,6 +52,12 @@ public sealed class IndexedPngWriter
                 Array.Clear(row);
                 for (var column = 0; column < width; column++)
                 {
+                    if (bitDepth == 8)
+                    {
+                        row[column] = indices[line * width + column];
+                        continue;
+                    }
+
                     var shift = (column & 1) switch { 0 => 4, _ => 0 };
                     row[column / 2] |= (byte)((indices[line * width + column] & 15) << shift);
                 }
