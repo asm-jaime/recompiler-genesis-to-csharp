@@ -1,0 +1,94 @@
+CURRENT TASK: SceneRenderer, the picture drawn through our drawing API, proven equal, then GenesisRenderer deleted
+STATUS: open
+
+Why
+  Roadmap step 11: the game should draw through our own drawing API (palettes, tiles, planes, window, sprites,
+  scroll), not through an emulated VDP. Four steps get there:
+    A. the API exists: console.Video, typed read-only views (done: resources.history/task.vdp-behind-interfaces.txt);
+    B. the picture comes from the API: this task;
+    C. writes go into the API: the VDP shrinks to a thin decoder of port writes into API calls, its timing removed
+       only where counts prove no game observes it;
+    D. the generated C# calls the API directly where proven equal (with roadmap step 10, readable code).
+  Today GenesisRenderer (src/GenesisRecompiler.Runtime/Hardware/GenesisRenderer.cs) draws from the raw arrays of
+  VideoMemory (Vram, Cram, Vsram, SpriteCache) and raw register bytes. After this task the only renderer reads the
+  scene through the views, so the views are proven complete and correct by every pixel of every test and both games.
+  Graphics extraction (resources.history/task.graphics-extraction.txt) already finds what is drawn through the
+  views; loading PNGs back comes after this task, on top of SceneRenderer.
+
+Rules for SceneRenderer
+  - Lives in src/GenesisRecompiler.Runtime/Video/SceneRenderer.cs. It reads only VideoScene (Palettes, Patterns,
+    PlaneA, PlaneB, Window, Sprites, HorizontalScroll, VerticalScroll, Registers) and VideoClock. It never touches a
+    byte[] of VideoMemory and never computes a VRAM address itself: a table address is the view's business.
+  - Same schedule as today: GenesisConsole calls BeginFrame, PrepareSprites(line) and RenderLine(line) at the same
+    line events, so mid-frame changes (horizontal interrupt scroll, palette and register writes) draw as now.
+    It keeps the same change notifications from VideoMemory: RegisterWriting (before the write, old values still
+    visible), RegisterWritten (after, with the previous value) and ColorWriting (before). RedrawDisplayChange, the
+    PlayMode validations (NotSupportedException messages) and the sprite rules (limits per line, link limit, masking
+    by x = 0, limitSpritesDuringBlanking) are carried over unchanged.
+  - Same output: Width, Height, Rgb (RGB24, 256 or 320 wide, 224 lines), same colour levels (component * 34,
+    shadow * 17, highlight (component + 7) * 17), so GameHost, screenshots and extraction need no change.
+  - Speed: per-pixel calls stay on sealed classes and readonly record structs; no allocation per pixel or per line.
+    The long button script must not run more than 20 percent slower than with GenesisRenderer (time it, write it
+    below). If a view is too slow per pixel, add a faster view method (for example a whole tile row, or a cell row of
+    a plane for one line), not a raw array access.
+
+Views the renderer will need (add them, each with a test, when the renderer needs them)
+  - VerticalScrollTable: the wide-mode left column value (today ReadWord(Vsram, 76) & ReadWord(Vsram, 78) when column
+    scroll is on and the column is left of the first full one), named, not by address.
+  - SpriteTable: what PrepareSprites reads (cached vertical position and size/link, horizontal position and
+    attribute from VRAM) already comes from SpriteEntry; keep that split exactly.
+  - PatternTable: a tile row or a pixel with the flips applied, if per-pixel speed asks for it.
+  - PaletteTable.Rgb already gives the three intensities; the renderer's packed-colour shortcuts move behind it.
+
+Proof of equality (the comparison gate)
+  1. A comparing mode: GenesisConsole can run both renderers on the same line events (ComparingRenderer or a console
+     option). After every RenderLine it compares the two lines and throws on the first difference with frame, line,
+     column, both colours and the register file. The button-script mode of the host gets a --compare-renderers flag
+     for local runs.
+  2. Tests: scene_renderer_should_draw_the_same_lines_as_genesis_renderer_for_PROGRAM, hand-assembled programs (built
+     like VideoSceneTests and ResourceExtractionTests with VideoPortProgram) that each run a few frames in comparing
+     mode and also assert a few pixels directly:
+     - backdrop only, display off, display switched off and on mid-line;
+     - plane A and B with full, cell (8-line) and line horizontal scroll, full and 2-cell column vertical scroll,
+       64x32 and 32x64 planes, priority between planes;
+     - window left/right and top/bottom, window beside a scrolled plane A;
+     - sprites: sizes 1x1 to 4x4, horizontal and vertical flip, link order, priority against planes, the per-line
+       sprite limit and pixel limit, masking by a sprite at x = 0;
+     - shadow/highlight with the operator sprites (palette 3 colours 14 and 15);
+     - a horizontal interrupt that changes scroll and a palette colour mid-frame;
+     - 256-pixel and 320-pixel width, and the width change between frames.
+     The three GenesisConsoleTests, the extraction tests and the project writer test stay green.
+  3. Local: artifacts/baseline/run-shots.sh OUT (gitignored folder in this repository) regenerates Earthworm Jim and
+     Uncharted Waters II, runs the short and long button scripts (artifacts/baseline/script.*.txt) and compares the
+     PNG SHA-1s with the baseline recorded before the VDP refactor (all four equal at the start of this task). Run
+     both games also with --compare-renderers over the long script: zero differing lines. Write timings below.
+
+Steps
+  1. Write scene_renderer_should_draw_the_same_lines_as_genesis_renderer for the backdrop program and see it fail
+     (no SceneRenderer yet). Build the comparing mode first, then SceneRenderer line by line from GenesisRenderer's
+     logic, translated onto the views; run all tests after each move.
+  2. Add the program tests above one by one; each new difference is fixed in SceneRenderer (or in a view), never by
+     changing GenesisRenderer.
+  3. Local gate: both games, both scripts, comparing mode, zero differences; shots equal the baseline.
+  4. Switch: GenesisConsole.Renderer becomes the SceneRenderer. Run everything again.
+  5. Delete GenesisRenderer and the comparing mode's dependency on it (keep the comparing tests by turning them into
+     pixel assertions, or ask the user before removing any passing test). VideoMemory may then drop public
+     array access that only the old renderer used; extraction and the VDP must not need it either (check).
+
+Done when
+  GenesisRenderer is gone, console.Renderer is SceneRenderer, SceneRenderer reads only the views and the clock,
+  all tests pass in seconds, both local games give the baseline shots, and the timings are written below.
+
+Not in this task
+  - Loading PNGs back or any replaced pixels (next task, on top of SceneRenderer).
+  - Step C (port writes decoded into API calls, VDP timing removal) and step D (generated code calling the API).
+  - New hardware features the old renderer refuses (interlace, 240 lines, mode 4 drawing, left-column blanking):
+    the same NotSupportedException as today.
+
+Start
+  Read starting.point.txt, AGENTS.md, then GenesisRenderer.cs and the views in src/GenesisRecompiler.Runtime/Video/.
+  Run `artifacts/baseline/run-shots.sh /tmp/scene-renderer-check` once to see the four "shots equal" lines.
+  Local games: ../earthworm-jim-as-csharp (rom.bin there) and ../uncharted-waters-nh2-as-csharp/uwnh2.bin.
+
+PROGRESS
+  (none)
