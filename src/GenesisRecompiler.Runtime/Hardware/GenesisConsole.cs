@@ -47,7 +47,7 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
             savedRam.CopyTo(Bus.Sram, 0);
         }
 
-        Renderer = new GenesisRenderer(VideoMemory, Clock) { PlayMode = true };
+        Renderer = new SceneRenderer(Video, VideoMemory, Clock) { PlayMode = true };
         machine = new RecompiledMachine(this) { Devices = this };
         program = createProgram(machine);
         sound = new Z80Cpu(Bus);
@@ -97,7 +97,7 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
 
     public ComparingRenderer CompareRenderers()
     {
-        var comparing = new ComparingRenderer(this, Renderer, new SceneRenderer(Video, VideoMemory, Clock) { PlayMode = true });
+        var comparing = new ComparingRenderer(this, new GenesisRenderer(VideoMemory, Clock) { PlayMode = true }, Renderer);
         Renderer = comparing;
         return comparing;
     }

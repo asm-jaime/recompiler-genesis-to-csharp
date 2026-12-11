@@ -101,5 +101,11 @@ PROGRESS
     after a pixel-limit overflow. VideoPortProgram gained DataFromRom, Wait, Repeat, interrupt handlers. No difference
     was found; mutations of SceneRenderer (wide left column, highlight, masks, blanking limits, flips, redraw columns)
     each fail at least one test. Suite 72 tests, about 11 s.
+  Step 3 done: the early local gate ran on the SceneRenderer of step 1, unchanged by step 2.
+  Step 4 done: console.Renderer is SceneRenderer; CompareRenderers() adds GenesisRenderer as the reference. Suite green,
+    run-shots: four "shots equal"; --compare-renderers over the long script: ewj 981684 and uw2 1010700 equal lines.
+  Timings, long script, one game at a time, two runs each:
+    ewj: GenesisRenderer 9.60 s / 9.72 s, SceneRenderer 8.50 s / 8.42 s (12 percent faster)
+    uw2: GenesisRenderer 7.33 s / 7.32 s, SceneRenderer 6.35 s / 6.39 s (13 percent faster)
   Early timing, ewj long script, sequential, one game alone: GenesisRenderer 9.60 s / 9.72 s, SceneRenderer alone
     8.35 s / 8.46 s (patched copy of the generated project), shots equal.
