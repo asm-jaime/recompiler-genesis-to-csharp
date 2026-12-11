@@ -32,12 +32,14 @@ public sealed class SceneRenderer
         this.scene = scene;
         registers = scene.Registers;
         this.clock = clock;
+        Patterns = scene.Patterns;
         changes.RegisterWritten += RegisterWritten;
         changes.RegisterWriting += RegisterWriting;
         changes.ColorWriting += ColorWriting;
     }
 
     public bool PlayMode { get; set; }
+    public IPatternPixels Patterns { get; set; }
     public int Width { get; private set; } = 292;
     public int Height => 224;
     public byte[] Rgb { get; private set; } = new byte[292 * 224 * 3];
@@ -362,7 +364,7 @@ public sealed class SceneRenderer
                 sourceColumn = sprite.Width - 1 - sourceColumn;
             }
             var tile = (attribute.Tile + sourceColumn / CellSize * heightCells + sourceLine / CellSize) & TileMask;
-            var color = scene.Patterns.Pixel(tile, sourceColumn % CellSize, sourceLine % CellSize);
+            var color = Patterns.Pixel(tile, sourceColumn % CellSize, sourceLine % CellSize);
             spritePixels[column] = ScenePixel.Of(attribute, color);
         }
     }
@@ -437,7 +439,7 @@ public sealed class SceneRenderer
         {
             row = CellSize - 1 - row;
         }
-        return ScenePixel.Of(cell, scene.Patterns.Pixel(cell.Tile, column, row));
+        return ScenePixel.Of(cell, Patterns.Pixel(cell.Tile, column, row));
     }
 
     private bool InsideWindow(int column, int line)

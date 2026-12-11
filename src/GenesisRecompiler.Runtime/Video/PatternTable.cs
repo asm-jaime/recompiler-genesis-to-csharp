@@ -1,6 +1,6 @@
 namespace GenesisRecompiler.Runtime.Video;
 
-public sealed class PatternTable(VideoMemory memory) : VideoTable(memory)
+public sealed class PatternTable(VideoMemory memory) : VideoTable(memory), IPatternPixels
 {
     private const int TileMask = 0x7FF;
     private const int BytesPerTile = 32;

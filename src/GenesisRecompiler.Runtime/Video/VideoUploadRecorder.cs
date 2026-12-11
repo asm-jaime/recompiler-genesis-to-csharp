@@ -33,6 +33,7 @@ public sealed class VideoUploadRecorder : IVideoMemory
         this.memory = memory;
     }
 
+    public Action<int>? TileChanged { get; set; }
     public long MixedTileDraws { get; private set; }
     public long UnknownTileDraws { get; private set; }
     public long FilledTileDraws { get; private set; }
@@ -57,6 +58,36 @@ public sealed class VideoUploadRecorder : IVideoMemory
             return new VideoOrigin("", 0);
         }
         return new VideoOrigin(record.Name ?? "", vramOffset[address]);
+    }
+
+    public TileOrigin? OriginOfTile(int tile)
+    {
+        var first = tile * BytesPerTile;
+        var slot = MajorityOwner(first, out var ownerBase);
+        if (slot == NoUpload)
+        {
+            return null;
+        }
+        var record = slots[slot]!;
+        var start = ownerBase + record.Phase;
+        if (record.Ended is false || record.InTileOrder is false || ownerBase < 0 || start % BytesPerTile != 0
+            || ownerBase + BytesPerTile > record.Content.Count)
+        {
+            return null;
+        }
+        for (var index = 0; index < BytesPerTile; index++)
+        {
+            if (memory.Vram[first + index] != record.Content[ownerBase + index])
+            {
+                return null;
+            }
+        }
+        return new TileOrigin(record.Name!, start / BytesPerTile);
+    }
+
+    public string ContentName(int tile)
+    {
+        return "tile-" + Convert.ToHexString(SHA1.HashData(memory.Vram.AsSpan(tile * BytesPerTile, BytesPerTile)))[..8];
     }
 
     public void BeginUpload(VideoUpload upload)
@@ -322,7 +353,7 @@ public sealed class VideoUploadRecorder : IVideoMemory
     private void Compose(int first, int paletteLine, long frame, TilePlacement placement)
     {
         var bytes = memory.Vram.AsSpan(first, BytesPerTile);
-        var name = "tile-" + Convert.ToHexString(SHA1.HashData(bytes))[..8];
+        var name = ContentName(first / BytesPerTile);
         if (composed.TryGetValue(name, out var tile) is false)
         {
             tile = new ComposedTile(name, bytes.ToArray(), frame, placement);
@@ -424,6 +455,13 @@ public sealed class VideoUploadRecorder : IVideoMemory
         {
             named[record.Name] = record;
         }
+        if (TileChanged is not null)
+        {
+            foreach (var tile in record.VramAddresses.Select(address => address / BytesPerTile).Distinct())
+            {
+                TileChanged(tile);
+            }
+        }
         record.VramAddresses.Clear();
         FreeWhenUnused(record);
     }
@@ -471,6 +509,7 @@ public sealed class VideoUploadRecorder : IVideoMemory
         var previous = vramSlot[address];
         vramSlot[address] = slot;
         vramOffset[address] = offset;
+        TileChanged?.Invoke(address / BytesPerTile);
         Retain(slot);
         Release(previous);
     }

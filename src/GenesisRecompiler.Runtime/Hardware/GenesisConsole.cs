@@ -102,6 +102,13 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
         return uploadRecorder;
     }
 
+    public ReplacedPatterns DrawArtwork(PatternArtwork artwork)
+    {
+        var replaced = new ReplacedPatterns(RecordUploads(), Video.Patterns, artwork);
+        Renderer.Patterns = replaced;
+        return replaced;
+    }
+
     public void Run()
     {
         machine.AddressRegisters[7] = BinaryPrimitives.ReadUInt32BigEndian(rom);

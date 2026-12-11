@@ -10,7 +10,6 @@ public sealed class ResourceExtractor
     private const int TileSize = 8;
     private const int BytesPerTile = 32;
     private const int BytesPerTileRow = 4;
-    private const int TileOrderIncrement = 2;
     private const string IndexFile = "resources.txt";
 
     public ResourceExtraction Write(VideoUploadRecorder recorder, string folder)
@@ -25,7 +24,7 @@ public sealed class ResourceExtractor
         var indexLines = new List<string>();
         foreach (var record in recorder.DrawnUploads())
         {
-            if (InTileOrder(record) is false)
+            if (record.InTileOrder is false)
             {
                 notTiles++;
                 continue;
@@ -91,24 +90,9 @@ public sealed class ResourceExtractor
             recorder.MixedTileDraws, recorder.UnknownTileDraws, recorder.FilledTileDraws);
     }
 
-    private bool InTileOrder(VideoUploadRecord record)
-    {
-        var upload = record.Upload;
-        return upload.Kind is VideoUploadKind.DataPort or VideoUploadKind.BusDma
-            && upload.Target is VideoTarget.Vram
-            && upload.Increment == TileOrderIncrement
-            && (upload.Destination & 1) == 0
-            && record.Name is not null;
-    }
-
-    private int Phase(VideoUploadRecord record)
-    {
-        return record.Upload.Destination & (BytesPerTile - 1);
-    }
-
     private int Tiles(VideoUploadRecord record)
     {
-        return (Phase(record) + record.Content.Count + BytesPerTile - 1) / BytesPerTile;
+        return (record.Phase + record.Content.Count + BytesPerTile - 1) / BytesPerTile;
     }
 
     private bool WriteGraphic(VideoUploadRecord record, string path)
@@ -122,7 +106,7 @@ public sealed class ResourceExtractor
         var width = positions.Values.Max(position => position.X) + TileSize;
         var height = positions.Values.Max(position => position.Y) + TileSize;
         var indices = new byte[width * height];
-        var phase = Phase(record);
+        var phase = record.Phase;
         foreach (var (tile, position) in positions)
         {
             for (var row = 0; row < TileSize; row++)

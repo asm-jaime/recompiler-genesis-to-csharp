@@ -42,6 +42,8 @@ public sealed class IndexedPngReader
             var data = bytes.AsSpan(position + 8, length).ToArray();
             switch (type)
             {
+                case "IHDR" when length < 13:
+                    throw new InvalidDataException("its header is cut short");
                 case "IHDR":
                     width = BinaryPrimitives.ReadInt32BigEndian(data);
                     height = BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(4));
