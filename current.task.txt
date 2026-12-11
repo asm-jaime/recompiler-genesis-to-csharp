@@ -86,6 +86,10 @@ Open questions for the user
 PROGRESS
   - Planned. ../earthworm-jim-as-csharp was regenerated without the VDP on the user's request (old sources in
     ../earthworm-jim-backup-before-no-vdp); the user played it: "seems ok", feels slower (see the PAL question).
-  - Next in the next thread: read the sound write paths (src/GenesisRecompiler.Runtime/Hardware/GenesisBus.cs, the
+  - Open choice for the next thread (asked, not answered): start with Cool Spot or Aero the Acro-Bat (both Z80
+    drivers, both build and run; projects in /tmp/claude-1000/games, regenerate if gone), by recompiling the Z80
+    driver to C# or by recording its output per request; the plan's stages above cover the 68000-driver kind
+    (Earthworm Jim, examples) and need a Z80 branch once the user picks.
+  - Then: read the sound write paths (src/GenesisRecompiler.Runtime/Hardware/GenesisBus.cs, the
     68000 writes near 0xA04000 and 0xC00011, the Z80 writes near IZ80Bus.WriteMemory; GenesisYm2612, GenesisPsg)
     and start stage 1 with instruction_writer_should_name_the_sound_ports_and_lower_fm_and_psg_writes.
