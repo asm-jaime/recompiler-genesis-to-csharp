@@ -1,5 +1,5 @@
 CURRENT TASK: the free example games play: discovery reads every switch table they use
-STATUS: open
+STATUS: done (waiting for the user: tank-battle on the games machine)
 
 Why
   Roadmap step 9, a second game. The six free homebrew ROMs in ../recompiler-genesis-examples/resources.roms
@@ -72,4 +72,19 @@ Start
   (six CRASH lines, as above).
 
 PROGRESS
-  (none)
+  - Cause: the switch at 0499A sits in two routines (007BF4 and 00A34C; the same in all six games). The first to
+    reach it read the table and claimed its bytes as data; the second found them claimed, got no cases and left
+    the jump unresolved. Not the table end, not the targets: the shared table. Fix: JumpTableReader remembers each
+    word offset or long pointer table it read and gives the same cases to every routine
+    (discovery_should_take_every_case_of_a_word_offset_switch_reached_from_two_routines).
+  - Compare bound added as the task asked: CMP/CMPI #N then BHI (N+1) or BCC (N) on the index register or the
+    register it was moved from (discovery_should_take_every_case_of_a_word_offset_switch_bounded_by_a_compare).
+  - All six play the whole script (1011 frames). Baselines recorded and a second run gives "shots equal" for all six.
+  - Shots looked at: titles, playfields, game over screens. Tank-battle clears plane A and redraws its arena about
+    every 3 frames, so some shots show it half drawn; pong draws its top wall while the beam is on it (slanted wall).
+    Checked that this is the games: a scratch tool ran each game with the reference interpreter in place of the
+    recompiled class (same GenesisConsole) and RAM and VRAM were equal after every one of the 1011 frames, for all
+    six; with real 68000 cycle counts per instruction instead of the flat 56 master cycles the same artifacts show.
+  - howto.discovery.txt updated. Suite 74 green, about 10 s.
+  - ../recompiler-genesis-examples/tank-battle regenerated, builds, its windowless run equals the baseline. Not
+    committed there (the user decides); the user runs ./command.release.sh there and plays.
