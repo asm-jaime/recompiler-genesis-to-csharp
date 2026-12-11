@@ -96,5 +96,10 @@ PROGRESS
     backdrop-only comparing test green.
   Early local gate (before the program tests): both games, short and long scripts with --compare-renderers, zero
     differing lines (ewj long 981684 lines, uw2 long 1010700 lines); shots equal the baseline.
+  Step 2 done: 16 SceneRendererTests (comparing mode plus direct pixel or shifted-picture assertions) cover every
+    program listed above, plus the sprite limits when the display is switched on in blanking and the x = 0 mask carried
+    after a pixel-limit overflow. VideoPortProgram gained DataFromRom, Wait, Repeat, interrupt handlers. No difference
+    was found; mutations of SceneRenderer (wide left column, highlight, masks, blanking limits, flips, redraw columns)
+    each fail at least one test. Suite 72 tests, about 11 s.
   Early timing, ewj long script, sequential, one game alone: GenesisRenderer 9.60 s / 9.72 s, SceneRenderer alone
     8.35 s / 8.46 s (patched copy of the generated project), shots equal.
