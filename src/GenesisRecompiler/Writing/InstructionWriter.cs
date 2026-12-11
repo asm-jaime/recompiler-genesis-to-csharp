@@ -25,6 +25,8 @@ public sealed class RecompilerGap(Instruction instruction, string reason)
 
 public sealed class InstructionWriter(string machine)
 {
+    private readonly VideoPortNames videoPorts = new();
+
     public IReadOnlyList<string> Write(Instruction instruction, IControlTransfer transfer)
     {
         if (instruction.Operation is Operation.Branch or Operation.BranchToSubroutine or Operation.DecrementAndBranch && (instruction.Target & 1) != 0)
@@ -110,6 +112,8 @@ public sealed class InstructionWriter(string machine)
         {
             Operation.NoOperation => [],
             Operation.Move => [$"{machine}.Move({Size(size)}, {Location(source!, size)}, {Location(destination!, size)});"],
+            Operation.MoveAddress when source is { Mode: AddressingMode.Immediate } && size == OperandSize.Long && videoPorts.Name(source.Value) is { } port =>
+                [$"{machine}.MoveAddress({Size(size)}, {machine}.Immediate({port}), {destination!.Register});"],
             Operation.MoveAddress => [$"{machine}.MoveAddress({Size(size)}, {Location(source!, size)}, {destination!.Register});"],
             Operation.MoveQuick => [$"{machine}.MoveQuick({(int)source!.Value}, {destination!.Register});"],
             Operation.LoadEffectiveAddress => [$"{machine}.LoadEffectiveAddress({Location(source!, OperandSize.None)}, {destination!.Register});"],
@@ -272,7 +276,7 @@ public sealed class InstructionWriter(string machine)
             AddressingMode.PreDecrement => $"{machine}.PreDecrement({operand.Register}, {Size(size)})",
             AddressingMode.Displacement => $"{machine}.Displacement({operand.Register}, {operand.Displacement})",
             AddressingMode.Indexed => $"{machine}.Indexed({operand.Register}, {operand.Displacement}, {operand.IndexRegister}, {Boolean(operand.LongIndex)})",
-            AddressingMode.AbsoluteShort or AddressingMode.AbsoluteLong => $"{machine}.Absolute(0x{operand.Value:X})",
+            AddressingMode.AbsoluteShort or AddressingMode.AbsoluteLong => $"{machine}.Absolute({videoPorts.Name(operand.Value) ?? $"0x{operand.Value:X}"})",
             AddressingMode.ProgramDisplacement => $"{machine}.Absolute(0x{operand.Value & 0xFFFFFF:X})",
             AddressingMode.ProgramIndexed => $"{machine}.ProgramIndexed(0x{operand.Value & 0xFFFFFF:X}, {operand.IndexRegister}, {Boolean(operand.LongIndex)})",
             _ => $"{machine}.Immediate(0x{Masked(operand.Value, size):X})"

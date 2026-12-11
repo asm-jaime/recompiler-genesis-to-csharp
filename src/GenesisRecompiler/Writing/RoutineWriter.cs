@@ -16,7 +16,7 @@ public sealed class RoutineWriter
     {
         var entries = map.Entries.ToHashSet();
         var source = new StringBuilder();
-        source.Append("using System;\nusing GenesisRecompiler.Runtime;\n\n");
+        source.Append("using System;\nusing GenesisRecompiler.Runtime;\nusing GenesisRecompiler.Runtime.Video;\n\n");
         source.Append($"public sealed class {className}(RecompiledMachine machine) : IRecompiledProgram\n{{\n");
         var resumePoints = map.Routines.ToDictionary(routine => routine.Entry, ResumePoints);
         WriteRun(source);

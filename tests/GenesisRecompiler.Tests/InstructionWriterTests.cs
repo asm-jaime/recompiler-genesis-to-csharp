@@ -31,4 +31,68 @@ public sealed class InstructionWriterTests
         // Assert
         write.Should().Throw<RecompilerGap>().WithMessage("*odd address 00012D*");
     }
+
+    [Test]
+    public void instruction_writer_should_name_the_video_control_port()
+    {
+        // Arrange
+        var instruction = new InstructionDecoder().Decode(new ProgramMemory(0x100, 0x33FC, 0x8164, 0x00C0, 0x0004), 0x100);
+
+        // Act
+        var statements = new InstructionWriter("machine").Write(instruction, new Vectors.VectorTransfer());
+
+        // Assert
+        statements[0].Should().Be("machine.Move(RecompiledSize.Word, machine.Immediate(0x8164), machine.Absolute(VideoPorts.Control));");
+    }
+
+    [Test]
+    public void instruction_writer_should_name_the_video_data_counter_and_sound_ports_and_their_mirrors()
+    {
+        // Arrange
+        var words = new ushort[]
+        {
+            0x33C0, 0x00C0, 0x0000,
+            0x33C0, 0x00C0, 0x0002,
+            0x23C0, 0x00C0, 0x0006,
+            0x3039, 0x00C0, 0x0008,
+            0x1039, 0x00C0, 0x0009,
+            0x3039, 0x00C0, 0x000E,
+            0x13C0, 0x00C0, 0x0011,
+            0x33C0, 0x00C0, 0x0020
+        };
+        var memory = new ProgramMemory(0x100, words);
+
+        // Act
+        var statements = Enumerable.Range(0, 8)
+            .Select(index => new InstructionWriter("machine").Write(new InstructionDecoder().Decode(memory, (uint)(0x100 + index * 6)), new Vectors.VectorTransfer())[0])
+            .ToList();
+
+        // Assert
+        statements.Should().Equal(
+            "machine.Move(RecompiledSize.Word, machine.Data(0), machine.Absolute(VideoPorts.Data));",
+            "machine.Move(RecompiledSize.Word, machine.Data(0), machine.Absolute(VideoPorts.DataMirror));",
+            "machine.Move(RecompiledSize.Long, machine.Data(0), machine.Absolute(VideoPorts.ControlMirror));",
+            "machine.Move(RecompiledSize.Word, machine.Absolute(VideoPorts.Counter), machine.Data(0));",
+            "machine.Move(RecompiledSize.Byte, machine.Absolute(VideoPorts.Counter + 1), machine.Data(0));",
+            "machine.Move(RecompiledSize.Word, machine.Absolute(VideoPorts.CounterThirdMirror), machine.Data(0));",
+            "machine.Move(RecompiledSize.Byte, machine.Data(0), machine.Absolute(VideoPorts.Psg));",
+            "machine.Move(RecompiledSize.Word, machine.Data(0), machine.Absolute(0xC00020));");
+    }
+
+    [Test]
+    public void instruction_writer_should_name_a_video_port_loaded_into_an_address_register()
+    {
+        // Arrange
+        var memory = new ProgramMemory(0x100, 0x207C, 0x00C0, 0x0004, 0x43F9, 0x00C0, 0x0000, 0x247C, 0x00FF, 0x0004);
+
+        // Act
+        var moved = new InstructionWriter("machine").Write(new InstructionDecoder().Decode(memory, 0x100), new Vectors.VectorTransfer());
+        var loaded = new InstructionWriter("machine").Write(new InstructionDecoder().Decode(memory, 0x106), new Vectors.VectorTransfer());
+        var other = new InstructionWriter("machine").Write(new InstructionDecoder().Decode(memory, 0x10C), new Vectors.VectorTransfer());
+
+        // Assert
+        moved[0].Should().Be("machine.MoveAddress(RecompiledSize.Long, machine.Immediate(VideoPorts.Control), 0);");
+        loaded[0].Should().Be("machine.LoadEffectiveAddress(machine.Absolute(VideoPorts.Data), 1);");
+        other[0].Should().Be("machine.MoveAddress(RecompiledSize.Long, machine.Immediate(0xFF0004), 2);");
+    }
 }
