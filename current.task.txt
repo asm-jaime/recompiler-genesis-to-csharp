@@ -1,5 +1,8 @@
-CURRENT TASK: extracted graphics loaded back, edited PNGs drawn by SceneRenderer in place of the ROM's patterns
-STATUS: open (task.examples-play is done: the six free example games play)
+CURRENT TASK: the picture without raw VDP work: edited PNGs drawn in place of the ROM's patterns (stage 1), then the
+  generated C# names its video ports (stage 2) and its video register and address commands (stage 3)
+STATUS: open, not started (task.examples-play is done: the six free example games play). The user asked
+  (2026-12-11) for everything needed to get rid of the VDP in one session: stages 1 to 3 below, in order, each
+  committed when its checks pass. Stage 1 is the loading task as planned; stages 2 and 3 follow it.
 
 Why
   Roadmap step 11, picture from resources. Extraction already writes every drawn upload as an indexed PNG
@@ -86,13 +89,57 @@ Steps
      and one line on resources loaded next to the ROM.
 
 Done when
-  The checks pass, the example games draw the baseline shots with their unchanged resources loaded and with
-  --original, an edited tank-battle graphic shows on screen where and only where the game draws it, and the
-  timings are written below.
+  Stage 1: the checks pass, the example games draw the baseline shots with their unchanged resources loaded and with
+  --original, an edited tank-battle graphic shows on screen where and only where the game draws it (edited by the
+  agent with a script that swaps indices, shots looked at), and the timings are written below.
+  Stages 2 and 3: their checks pass, every example game stays "interpreter: equal" and "shots equal".
+  For the user: regenerate ../earthworm-jim-as-csharp (it already has resources/ from extraction; generator keeps
+  rom.bin, resources/ and command.release.settings) so the user can edit a PNG there and play it. Local only, never
+  in a check.
 
-Not in this task
+Stage 2: the generated C# names its video ports (recommendation section 8.1)
+  Today the writer emits machine.Absolute(0xC00004) and machine.Immediate(0xC00000) (a local game: 491 such
+  literals). After: machine.Absolute(VideoPorts.Control), VideoPorts.Data, VideoPorts.Counter, VideoPorts.Psg, with
+  their mirrors named too (0xC00000/2 data, 0xC00004/6 control, 0xC00008-0F counter, 0xC00011 PSG). Only the
+  literal changes: same Move, same operand, same flags, same bus path.
+  - VideoPorts: constants in the runtime (generated projects get it by the wildcard copy).
+  - Named for absolute operands and for immediates loaded into an address register (movea.l/lea of a port).
+  Checks:
+  - instruction_writer_should_name_the_video_control_port (and data, counter, a mirror, an immediate into An)
+  - the existing recompiled-vs-reference tests stay green; the project writer test compiles the new sources
+  - Local: tests.e2e/compare-examples.sh: every game "interpreter: equal"; run-examples.sh: "shots equal".
+
+Stage 3: named video commands, same path (recommendation section 8.2)
+  A word written to the control port with bits 15-14 = 10 sets a register; a long (or two words) with the access
+  code in bits 31-30 and 7-4 sets the address for VRAM, CRAM or VSRAM read or write, or starts DMA. When the
+  value is an immediate and the destination is the control port (absolute, or an address register known to hold
+  it: AddressRegisterValues already tracks lea/movea), the writer emits a named call instead of machine.Move:
+    machine.SetVideoRegister(VideoRegister.ModeSet2, 0x64)       for move.w #$8164,($C00004)
+    machine.SetVideoAddress(VideoAccess.VramWrite, 0xC000)        for move.l #$40000003,($C00004)
+    machine.SetVideoAddress(VideoAccess.VramDma, 0x0000)          when bit 7 (CD5) is set
+  Each named call performs exactly the original Move (same size, same split into word writes, same flags from the
+  immediate, same Instruction timing); only the C# reads as what it does. Unknown or computed values keep the
+  stage 2 form. VideoRegister names the 24 registers generically (ModeSet1, ModeSet2, PlaneATable, WindowTable,
+  PlaneBTable, SpriteTable, Backdrop, HorizontalInterruptCounter, ModeSet3, ModeSet4, HorizontalScrollTable,
+  AutoIncrement, PlaneSize, WindowColumn, WindowRow, DmaLengthLow, DmaLengthHigh, DmaSourceLow, DmaSourceMiddle,
+  DmaSourceHigh).
+  Checks:
+  - recompiled_routines_should_equal_the_reference_when_named_video_commands_set_registers_and_addresses: a
+    hand-assembled program on ConsoleProgram (registers, VRAM, CRAM writes through named calls) ends equal to the
+    reference interpreter, flags included
+  - instruction_writer_should_write_a_register_write_as_a_named_video_command (and an address, a DMA start, a
+    computed value left as Move)
+  - Local: compare-examples.sh every game "interpreter: equal"; run-examples.sh "shots equal"; regenerate the
+    local game and read a few of its video routines: write below how many control port writes became named.
+
+Not in this task (what remains of the VDP track after it, each its own task)
+  - Proven semantic lowering (recommendation 8.3): a loop of data port writes recognised as "upload these patterns"
+    or "write these cells" and emitted as one typed call. It needs a proof of equal registers, flags, memory,
+    address increments, FIFO/DMA timing and interrupts per pattern; the comparator (tests.e2e/comparator, recompiled
+    equal to the interpreter every frame) is the gate for it. Only after it can the port protocol shrink for the
+    code that is lowered; computed and dynamic accesses keep the port path for good.
+  - Inspection (recommendation phase C): which sprite, cell and palette made a pixel.
   - True colour or RGBA artwork, larger tiles (2x, 4x), replacement palette files, resources/names.txt.
-  - Step C (VDP as a thin decoder of port writes) and step D (generated code calling the video API).
   - Sound resources.
 
 Start
