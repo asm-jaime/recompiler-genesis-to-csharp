@@ -1,9 +1,12 @@
+using GenesisRecompiler.Runtime.Video;
+
 namespace GenesisRecompiler.Runtime.Hardware;
 
-public sealed class GenesisVdp
+public sealed class GenesisVdp : IVideoPorts, IVideoTiming
 {
-    public int LinesPerFrame { get; set; } = 262;
-
+    private readonly VideoClock clock;
+    private readonly IVideoMemory memory;
+    private readonly VideoRegisters registers;
     private ushort address;
     private ushort addressLatch;
     private int code;
@@ -14,6 +17,8 @@ public sealed class GenesisVdp
     private int dmaSource;
     private int dmaKind;
     private long dmaEnd;
+    private ushort status;
+    private long processorWaitUntil;
     private readonly long[] fifoCycles = new long[4];
     private readonly ushort[] fifo = new ushort[4];
     private readonly int[] narrowSlots = [230, 510, 810, 970, 1130, 1450, 1610, 1770, 2090, 2250, 2410, 2730, 2890, 3050, 3350, 3370];
@@ -23,40 +28,66 @@ public sealed class GenesisVdp
     private ushort? counterLatch = 0;
     private readonly int[] wideSyncTransitions = [288, 304, 321, 341, 361, 381, 399, 419, 439, 459, 478, 497, 517, 537, 557, 575, 595, 615, 635, 652];
 
-    public byte[] Vram { get; } = new byte[65536];
-    public byte[] Cram { get; } = new byte[128];
-    public byte[] Vsram { get; } = new byte[128];
-    public byte[] Registers { get; } = new byte[24];
-    internal byte[] SpriteCache { get; } = new byte[1024];
-    public ushort Status { get; set; }
-    public int Line { get; set; } = 192;
-    public long LineStart { get; set; }
-    public long MasterCycles { get; set; }
-    public long FrameStart { get; set; }
-    public int ActiveHeight { get; set; } = 192;
-    public bool HorizontalInterruptPending { get; set; }
-    public bool VerticalInterruptPending { get; set; }
+    public GenesisVdp(VideoClock clock, IVideoMemory memory, VideoRegisters registers)
+    {
+        this.clock = clock;
+        this.memory = memory;
+        this.registers = registers;
+    }
+
+    public bool HorizontalInterruptPending { get; private set; }
+    public bool VerticalInterruptPending { get; private set; }
     public Action? InterruptChanged { get; set; }
-    public Action<int, byte>? RegisterWritten { get; set; }
-    public Action<ushort>? StatusRead { get; set; }
-    internal Action<int, byte>? RegisterWriting { get; set; }
-    internal Action<int, ushort>? ColorWriting { get; set; }
     public Func<uint, ushort>? ReadDmaWord { get; set; }
-    public long ProcessorWaitUntil { get; private set; }
-    public ushort DataAddress => address;
     public bool MainBusDmaActive => dmaRemaining > 0 && dmaKind < 2;
     public long MainBusDmaEnd => dmaKind switch { < 2 => dmaEnd, _ => 0 };
 
-    public GenesisVdp()
+    public long WaitForProcessor(long cycles)
     {
-        Registers[10] = 0xFF;
+        return Math.Max(cycles, processorWaitUntil);
     }
 
+    public long WaitForMainBus(long cycles)
+    {
+        return Math.Max(cycles, MainBusDmaEnd);
+    }
+
+    public void EnterVerticalBlank()
+    {
+        status = (ushort)((status & 0xFEED) | 8);
+    }
+
+    public void LeaveVerticalBlank()
+    {
+        status &= 0xFFF7;
+    }
+
+    public void RaiseVerticalInterrupt()
+    {
+        VerticalInterruptPending = true;
+        status |= 0x80;
+    }
+
+    public void AcknowledgeVerticalInterrupt()
+    {
+        VerticalInterruptPending = false;
+        status &= 0xFF7F;
+    }
+
+    public void RaiseHorizontalInterrupt()
+    {
+        HorizontalInterruptPending = true;
+    }
+
+    public void AcknowledgeHorizontalInterrupt()
+    {
+        HorizontalInterruptPending = false;
+    }
 
     public void BeginFrame(long cycles)
     {
-        FrameStart = cycles;
-        MasterCycles = cycles;
+        clock.FrameStart = cycles;
+        clock.MasterCycles = cycles;
         Array.Clear(fifoCycles);
         dmaEnd = 0;
     }
@@ -70,14 +101,12 @@ public sealed class GenesisVdp
             if ((value & 0xC000) == 0x8000)
             {
                 var register = (value >> 8) & 0x1F;
-                if (register < Registers.Length && (register < 11 || (Registers[1] & 4) != 0))
+                if (register < registers.Count && (register < 11 || registers.Mode5))
                 {
-                    var previous = Registers[register];
-                    RegisterWriting?.Invoke(register, (byte)value);
+                    var previous = registers[register];
                     var counter = ReadCounter();
-                    Registers[register] = (byte)value;
-                    RegisterWritten?.Invoke(register, previous);
-                    if (register == 0 && ((previous ^ value) & 2) != 0 && (Registers[1] & 4) != 0)
+                    memory.WriteRegister(register, (byte)value);
+                    if (register == 0 && ((previous ^ value) & 2) != 0 && registers.Mode5)
                     {
                         counterLatch = null;
                         if ((value & 2) != 0)
@@ -88,7 +117,7 @@ public sealed class GenesisVdp
                     if (register == 1 && ((previous ^ value) & 4) != 0)
                     {
                         counterLatch = null;
-                        if ((value & 4) == 0 || (Registers[0] & 2) != 0)
+                        if ((value & 4) == 0 || registers.CounterLatched)
                         {
                             counterLatch = ReadCounter();
                         }
@@ -98,7 +127,7 @@ public sealed class GenesisVdp
             }
             else
             {
-                pending = (Registers[1] & 4) != 0;
+                pending = registers.Mode5;
             }
             return;
         }
@@ -107,13 +136,13 @@ public sealed class GenesisVdp
         addressLatch = (ushort)((value & 3) << 14);
         address = (ushort)(addressLatch | (address & 0x3FFF));
         code = (code & 3) | ((value >> 2) & 0x3C);
-        if ((code & 0x20) != 0 && (Registers[1] & 0x10) != 0)
+        if ((code & 0x20) != 0 && registers.DmaEnabled)
         {
-            dmaKind = Registers[23] >> 6;
+            dmaKind = registers.DmaKind;
             if (dmaKind == 2)
             {
                 fillPending = true;
-                Status |= 2;
+                status |= 2;
                 dmaEnd = long.MaxValue;
             }
             else
@@ -126,16 +155,16 @@ public sealed class GenesisVdp
     public void WriteData(ushort value)
     {
         pending = false;
-        if ((Registers[1] & 4) is 0 && (code & 2) is 0)
+        if (registers.Mode5 is false && (code & 2) is 0)
         {
             var destination = ((address << 1) & 0x3FC) | ((address & 0x200) >> 8) | (address & 0x3C00);
             if ((address & 1) is 1)
             {
                 value = (ushort)((value >> 8) | (value << 8));
             }
-            Vram[destination] = (byte)(value >> 8);
-            Vram[destination + 1] = (byte)value;
-            address = (ushort)(address + Registers[15] + 1);
+            memory.WriteMode4Vram(destination, (byte)(value >> 8));
+            memory.WriteMode4Vram(destination + 1, (byte)value);
+            address = (ushort)(address + registers.AutoIncrement + 1);
             return;
         }
         if (dmaWriting is false)
@@ -149,27 +178,26 @@ public sealed class GenesisVdp
         {
             case 1:
             {
-                WriteVramByte(address, (byte)(value >> 8));
-                WriteVramByte(address ^ 1, (byte)value);
+                memory.WriteVram(address, (byte)(value >> 8));
+                memory.WriteVram(address ^ 1, (byte)value);
                 break;
             }
             case 3:
             {
                 var packed = ((value >> 1) & 7) | ((value >> 2) & 0x38) | ((value >> 3) & 0x1C0);
-                ColorWriting?.Invoke(address & 0x7E, (ushort)packed);
-                StoreWord(Cram, address & 0x7E, (ushort)packed);
+                memory.WriteCram(address & 0x7E, (ushort)packed);
                 break;
             }
             case 5:
             {
                 if ((address & 0x7F) < 0x50)
                 {
-                    StoreWord(Vsram, address & 0x7E, (ushort)(value & 0x7FF));
+                    memory.WriteVsram(address & 0x7E, (ushort)(value & 0x7FF));
                 }
                 break;
             }
         }
-        address += Registers[15];
+        address += (ushort)registers.AutoIncrement;
         if (fillPending)
         {
             BeginDma();
@@ -179,12 +207,12 @@ public sealed class GenesisVdp
 
     private void BeginDma()
     {
-        dmaRemaining = (Registers[20] << 8) | Registers[19];
+        dmaRemaining = registers.DmaLength;
         if (dmaRemaining == 0)
         {
             dmaRemaining = 65536;
         }
-        dmaSource = (Registers[22] << 8) | Registers[21];
+        dmaSource = registers.DmaSource;
         AdvanceDma();
     }
 
@@ -195,13 +223,13 @@ public sealed class GenesisVdp
             return;
         }
         var rate = 16;
-        if ((Registers[12] & 1) != 0)
+        if (registers.WideMode)
         {
             rate = 18;
         }
-        if ((Status & 8) != 0 || (Registers[1] & 0x40) == 0)
+        if ((status & 8) != 0 || registers.DisplayEnabled is false)
         {
-            rate = (Registers[12] & 1) switch { 0 => 166, _ => 204 };
+            rate = registers.WideMode switch { false => 166, true => 204 };
         }
         if (dmaKind < 2 && (code & 6) != 0)
         {
@@ -211,15 +239,15 @@ public sealed class GenesisVdp
         {
             rate >>= 1;
         }
-        var start = MasterCycles;
+        var start = clock.MasterCycles;
         if (fillPending)
         {
             start += 2 * (3420 / rate);
         }
-        var available = LineStart + 3420 - start;
-        if ((Status & 8) != 0)
+        var available = clock.LineStart + 3420 - start;
+        if ((status & 8) != 0)
         {
-            available = LineStart - ((Line - ActiveHeight) * 3420L) + ((LinesPerFrame - ActiveHeight - 1) * 3420L) - start;
+            available = clock.LineStart - ((clock.Line - clock.ActiveHeight) * 3420L) + ((clock.LinesPerFrame - clock.ActiveHeight - 1) * 3420L) - start;
         }
         var count = (int)(unchecked((uint)(available * rate)) / 3420);
         if (dmaRemaining < count)
@@ -230,17 +258,17 @@ public sealed class GenesisVdp
         dmaEnd = start + available;
         if (dmaKind < 2)
         {
-            ProcessorWaitUntil = dmaEnd;
+            processorWaitUntil = dmaEnd;
         }
         else
         {
-            Status |= 2;
+            status |= 2;
         }
         for (var transfer = 0; transfer < count; transfer++)
         {
             if (dmaKind < 2)
             {
-                var source = ((uint)(Registers[23] & 0x7F) << 17) | ((uint)dmaSource << 1);
+                var source = ((uint)registers.DmaSourceHigh << 17) | ((uint)dmaSource << 1);
                 WriteDmaData(ReadDmaWord!(source));
                 dmaSource = (dmaSource + 1) & 0xFFFF;
             }
@@ -248,36 +276,25 @@ public sealed class GenesisVdp
             {
                 if ((code & 0x10) != 0)
                 {
-                    WriteVramByte(address ^ 1, Vram[dmaSource ^ 1]);
+                    memory.WriteVram(address ^ 1, memory.ReadVram(dmaSource ^ 1));
                     dmaSource = (dmaSource + 1) & 0xFFFF;
-                    address += Registers[15];
+                    address += (ushort)registers.AutoIncrement;
                 }
             }
             else
             {
-                WriteVramByte(address ^ 1, (byte)(lastData >> 8));
-                address += Registers[15];
+                memory.WriteVram(address ^ 1, (byte)(lastData >> 8));
+                address += (ushort)registers.AutoIncrement;
             }
         }
         dmaRemaining -= count;
         if (dmaRemaining == 0)
         {
-            var source = ((Registers[22] << 8) | Registers[21]) + ((Registers[20] << 8) | Registers[19]);
-            Registers[21] = (byte)source;
-            Registers[22] = (byte)(source >> 8);
-            Registers[19] = 0;
-            Registers[20] = 0;
-        }
-    }
-
-    private void WriteVramByte(int offset, byte value)
-    {
-        Vram[offset] = value;
-        var baseMask = (Registers[12] & 1) switch { 0 => 0xFE00, _ => 0xFC00 };
-        var table = (Registers[5] << 9) & baseMask;
-        if ((offset & baseMask) == table)
-        {
-            SpriteCache[offset & (baseMask ^ 0xFFFF)] = value;
+            var source = registers.DmaSource + registers.DmaLength;
+            memory.WriteRegister(21, (byte)source);
+            memory.WriteRegister(22, (byte)(source >> 8));
+            memory.WriteRegister(19, 0);
+            memory.WriteRegister(20, 0);
         }
     }
 
@@ -298,25 +315,25 @@ public sealed class GenesisVdp
         pending = false;
         var result = (code & 0x1F) switch
         {
-            0 => ReadWord(Vram, address & 0xFFFE),
-            4 => ReadWord(Vsram, VsramReadAddress()) | (fifo[fifoIndex] & 0xF800),
-            8 => UnpackColor(ReadWord(Cram, address & 0x7E)) | (fifo[fifoIndex] & 0xF111),
-            12 => Vram[address ^ 1] | (fifo[fifoIndex] & 0xFF00),
+            0 => (memory.ReadVram(address & 0xFFFE) << 8) | memory.ReadVram((address & 0xFFFE) + 1),
+            4 => memory.ReadVsram(VsramReadAddress()) | (fifo[fifoIndex] & 0xF800),
+            8 => UnpackColor(memory.ReadCram(address & 0x7E)) | (fifo[fifoIndex] & 0xF111),
+            12 => memory.ReadVram(address ^ 1) | (fifo[fifoIndex] & 0xFF00),
             _ => 0
         };
-        address += Registers[15];
+        address += (ushort)registers.AutoIncrement;
         return (ushort)result;
     }
 
-    public ushort ReadStatus(int readDelay = 0)
+    public ushort ReadStatus(int readDelay)
     {
         pending = false;
-        var readCycles = MasterCycles + readDelay;
+        var readCycles = clock.MasterCycles + readDelay;
         if (dmaRemaining == 0 && readCycles >= dmaEnd)
         {
-            Status &= 0xFFFD;
+            status &= 0xFFFD;
         }
-        var value = (int)Status;
+        var value = (int)status;
         if (readCycles >= fifoCycles[(fifoIndex + 3) & 3])
         {
             value |= 0x200;
@@ -325,20 +342,20 @@ public sealed class GenesisVdp
         {
             value |= 0x100;
         }
-        Status &= 0xFF9F;
-        if ((Registers[1] & 0x40) == 0)
+        status &= 0xFF9F;
+        if (registers.DisplayEnabled is false)
         {
             value |= 8;
         }
-        var offset = readCycles - LineStart;
-        var interruptCycle = (Registers[12] & 1) switch { 0 => 770, _ => 788 };
-        if (Line == ActiveHeight && MasterCycles - LineStart < interruptCycle && offset >= interruptCycle)
+        var offset = readCycles - clock.LineStart;
+        var interruptCycle = registers.WideMode switch { false => 770, true => 788 };
+        if (clock.Line == clock.ActiveHeight && clock.MasterCycles - clock.LineStart < interruptCycle && offset >= interruptCycle)
         {
             value |= 0x80;
         }
         var start = 280;
         var end = 860;
-        if ((Registers[12] & 1) != 0)
+        if (registers.WideMode)
         {
             start = 228;
             end = 872;
@@ -347,13 +364,12 @@ public sealed class GenesisVdp
         {
             value |= 4;
         }
-        StatusRead?.Invoke((ushort)value);
         return (ushort)value;
     }
 
     public ushort ReadCounter()
     {
-        if (counterLatch is { } latched && (Registers[1] & 4) != 0)
+        if (counterLatch is { } latched && registers.Mode5)
         {
             return latched;
         }
@@ -362,23 +378,23 @@ public sealed class GenesisVdp
         {
             horizontal = frozen & 0xFF;
         }
-        var vertical = Line;
-        if (MasterCycles - LineStart >= 3420)
+        var vertical = clock.Line;
+        if (clock.MasterCycles - clock.LineStart >= 3420)
         {
-            vertical = (vertical + 1) % LinesPerFrame;
+            vertical = (vertical + 1) % clock.LinesPerFrame;
         }
-        var maximum = ((Registers[1] >> 2) & 3) switch { 1 => 0xEA, 3 => 0x106, _ => 0xDA };
+        var maximum = registers.VerticalCounterMode switch { 1 => 0xEA, 3 => 0x106, _ => 0xDA };
         if (vertical > maximum)
         {
-            vertical -= LinesPerFrame;
+            vertical -= clock.LinesPerFrame;
         }
         return (ushort)(((vertical & 0xFF) << 8) | horizontal);
     }
 
     private int ReadHorizontalCounter()
     {
-        var cycles = (int)((MasterCycles - FrameStart) % 3420);
-        if ((Registers[12] & 1) == 0)
+        var cycles = (int)((clock.MasterCycles - clock.FrameStart) % 3420);
+        if (registers.WideMode is false)
         {
             if (cycles < 300)
             {
@@ -408,26 +424,26 @@ public sealed class GenesisVdp
 
     private void ReserveFifo()
     {
-        if ((Status & 8) != 0 || (Registers[1] & 0x40) == 0)
+        if ((status & 8) != 0 || registers.DisplayEnabled is false)
         {
             return;
         }
-        var cycles = MasterCycles;
+        var cycles = clock.MasterCycles;
         if (cycles < fifoCycles[(fifoIndex + 3) & 3])
         {
             if (cycles < fifoCycles[fifoIndex])
             {
-                MasterCycles = FrameStart + ((fifoCycles[fifoIndex] - FrameStart + 6) / 7 * 7);
-                ProcessorWaitUntil = MasterCycles;
+                clock.MasterCycles = clock.FrameStart + ((fifoCycles[fifoIndex] - clock.FrameStart + 6) / 7 * 7);
+                processorWaitUntil = clock.MasterCycles;
             }
             cycles = fifoCycles[(fifoIndex + 3) & 3];
         }
         var slots = narrowSlots;
-        if ((Registers[12] & 1) != 0)
+        if (registers.WideMode)
         {
             slots = wideSlots;
         }
-        var offset = cycles - LineStart;
+        var offset = cycles - clock.LineStart;
         var slotIndex = 0;
         while (offset >= SlotCycles(slots, slotIndex))
         {
@@ -437,7 +453,7 @@ public sealed class GenesisVdp
         {
             slotIndex++;
         }
-        fifoCycles[fifoIndex] = LineStart + SlotCycles(slots, slotIndex);
+        fifoCycles[fifoIndex] = clock.LineStart + SlotCycles(slots, slotIndex);
     }
 
     private long SlotCycles(int[] slots, int slotIndex)
@@ -457,16 +473,5 @@ public sealed class GenesisVdp
     private int UnpackColor(ushort value)
     {
         return ((value & 7) << 1) | ((value & 0x38) << 2) | ((value & 0x1C0) << 3);
-    }
-
-    private ushort ReadWord(byte[] memory, int offset)
-    {
-        return (ushort)((memory[offset] << 8) | memory[offset + 1]);
-    }
-
-    private void StoreWord(byte[] memory, int offset, ushort value)
-    {
-        memory[offset] = (byte)(value >> 8);
-        memory[offset + 1] = (byte)value;
     }
 }

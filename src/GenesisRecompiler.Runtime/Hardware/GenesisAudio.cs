@@ -111,7 +111,7 @@ public sealed class GenesisAudio
         if (console is not null)
         {
             var bus = console.Bus;
-            clock = bus.Vdp.MasterCycles;
+            clock = bus.Clock.MasterCycles;
             if (console.SoundProcessorExecuting)
             {
                 clock = bus.FrameStart + bus.SoundMasterCycles + bus.SoundAccessCycles * 15L;

@@ -1,5 +1,5 @@
 CURRENT TASK: the VDP behind interfaces: ports, clock, video memory and typed table views, same pixels
-STATUS: open
+STATUS: done
 
 Why
   Roadmap step 11 (picture from resources) wants the VDP reduced to a port adapter, with a readable video scene
@@ -110,4 +110,44 @@ Start
   is ../uncharted-waters-nh2-as-csharp/uwnh2.bin.
 
 PROGRESS
-  (none)
+  Done. src/GenesisRecompiler.Runtime/Video/ holds VideoClock, IVideoPorts, IVideoTiming, IVideoMemory, VideoMemory,
+  VideoRegisters, VideoScene and the table views (PaletteTable, PatternTable, NameTable for plane A, plane B and window,
+  SpriteTable, HorizontalScrollTable, VerticalScrollTable; CellAttribute, SpriteEntry, PlaneScroll, ColorIntensity),
+  and CountingVideoPorts.
+  - GenesisVdp implements IVideoPorts and IVideoTiming and keeps only the protocol; it writes through IVideoMemory,
+    reads registers through VideoRegisters and time through VideoClock. Every decoded mutation goes through
+    IVideoMemory: data port, DMA from the 68000, fill, VRAM copy, the DMA source/length update at the end of a DMA, and
+    the Mode 4 data path (WriteMode4Vram: it never touched the sprite cache, it still does not).
+  - IVideoTiming (beside IVideoPorts, not inside it): WaitForProcessor(cycles), WaitForMainBus(cycles),
+    MainBusDmaActive, MainBusDmaEnd. The console and the bus consume DMA and FIFO waits only through it, so the
+    counting decorator sees every wait actually taken.
+  - VideoMemory raises RegisterWriting (before), RegisterWritten (after, with the previous value) and ColorWriting
+    (before), at the same points as before. The HV counter for a register write is now read before RegisterWriting
+    instead of after; RegisterWriting only validates, so nothing observable moves.
+  - GenesisConsole owns VideoClock, VideoMemory, GenesisVdp and console.Video (VideoScene); it changes status only by
+    EnterVerticalBlank, LeaveVerticalBlank, Raise/AcknowledgeVerticalInterrupt, Raise/AcknowledgeHorizontalInterrupt.
+    GenesisBus holds Clock, Video (IVideoPorts) and VideoTiming; GenesisAudio reads bus.Clock. GenesisRenderer takes
+    VideoMemory (with its VideoRegisters) and VideoClock; its logic is unchanged.
+  - Checks: video_scene_should_hold_the_tiles_planes_sprites_and_palettes_a_program_writes (seen failing first),
+    video_ports_should_route_decoded_writes_to_video_memory, video_ports_should_count_status_reads_counter_reads_and_dma_waits;
+    46 tests green in about 7 s, project_writer test included (the generated project embeds Video/ by the wildcard).
+  - Local games, before and after, regenerated from the same ROMs: the generated Recompiled/ C# is byte-identical.
+    Two button scripts (2329 and 4381 frames, 37 and 61 shots each, 98 shots per game) give equal PNG SHA-1s for
+    Earthworm Jim and Uncharted Waters II, with and without CountingVideoPorts wired in. Interactive play with sound
+    was not re-checked by a person.
+  - Counts (script mode now wraps the ports in CountingVideoPorts and prints them; "processor waits" are DMA and
+    FIFO stalls the 68000 actually took):
+      Earthworm Jim, 2329 frames: 478 status reads, 0 counter reads, 320 data reads, 153890 data writes,
+        28096 control writes, 52070 writes during active display, 16838 processor waits (9784489 cycles),
+        0 sound bus waits.
+      Earthworm Jim, 4381 frames: 1693 status reads, 0 counter reads, 448 data reads, 320890 data writes,
+        75926 control writes, 52080 writes during active display, 21155 processor waits (22336476 cycles),
+        0 sound bus waits.
+      Uncharted Waters II, 2329 frames: 9555 status reads, 0 counter reads, 130474 data reads, 113111 data writes,
+        411177 control writes, 448658 writes during active display, 3320 processor waits (7963897 cycles),
+        16 sound bus waits (44272 cycles).
+      Uncharted Waters II, 4381 frames: 23528 status reads, 0 counter reads, 227943 data reads, 223419 data writes,
+        739802 control writes, 805858 writes during active display, 13278 processor waits (37850006 cycles),
+        186 sound bus waits (451734 cycles).
+    Neither game reads the HV counter in these runs; both poll status, both stall on DMA, both write during active
+    display. Zero counter reads alone do not prove timing removable (interrupts, stalls and mid-frame writes remain).

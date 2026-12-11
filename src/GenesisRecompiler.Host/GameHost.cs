@@ -32,7 +32,7 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
         Console.Error.WriteLine($"""
             {title}
               [ROM_FILE]                                   play in a window; ROM_FILE defaults to {DefaultRom}
-              --script SCRIPT_FILE OUTPUT_FOLDER [ROM_FILE] run a button script without a window and write PNG shots
+              --script SCRIPT_FILE OUTPUT_FOLDER [ROM_FILE] run a button script without a window, write PNG shots and count video port accesses
             """);
         return 2;
     }
@@ -137,6 +137,7 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
 
         var script = new ButtonScript(File.ReadAllLines(scriptPath));
         var console = new GenesisConsole(rom, createProgram);
+        var videoAccesses = console.CountVideoAccesses();
         var png = new PngWriter();
         var shots = 0;
         void Shoot(string name)
@@ -168,6 +169,7 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
         }
 
         Console.WriteLine($"script ran {console.Frames} frames; {shots} shots in {outputFolder}");
+        Console.WriteLine(videoAccesses.Report());
         return result;
     }
 

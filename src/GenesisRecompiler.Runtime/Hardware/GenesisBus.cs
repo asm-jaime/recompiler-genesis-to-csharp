@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using GenesisRecompiler.Runtime.Video;
 
 namespace GenesisRecompiler.Runtime.Hardware;
 
@@ -11,17 +12,18 @@ public sealed class GenesisBus : IZ80Bus
     private bool resetReleased;
     private bool soundBankReading;
 
-    public GenesisBus(byte[] cartridge)
-        : this(new GenesisCartridge(cartridge))
+    public GenesisBus(byte[] cartridge, VideoClock clock, IVideoPorts video, IVideoTiming videoTiming)
+        : this(new GenesisCartridge(cartridge), clock, video, videoTiming)
     {
     }
 
-    public GenesisBus(GenesisCartridge cartridge)
+    public GenesisBus(GenesisCartridge cartridge, VideoClock clock, IVideoPorts video, IVideoTiming videoTiming)
     {
         this.cartridge = cartridge.Bytes;
+        Clock = clock;
+        Video = video;
+        VideoTiming = videoTiming;
         Region = new GenesisRegionReader().Read(this.cartridge);
-        Vdp.LinesPerFrame = Region.LinesPerFrame;
-        Vdp.ReadDmaWord = address => ReadWord(address, M68000AccessKind.Read, true);
         if (this.cartridge.Length >= 0x1BC && this.cartridge[0x1B0] == 'R' && this.cartridge[0x1B1] == 'A')
         {
             SramStart = BinaryPrimitives.ReadUInt32BigEndian(this.cartridge.AsSpan(0x1B4));
@@ -37,7 +39,9 @@ public sealed class GenesisBus : IZ80Bus
     public byte[] Sram { get; } = new byte[65536];
     public uint SramStart { get; }
     public uint SramEnd { get; }
-    public GenesisVdp Vdp { get; } = new();
+    public VideoClock Clock { get; }
+    public IVideoPorts Video { get; internal set; }
+    public IVideoTiming VideoTiming { get; internal set; }
     public GenesisYm2612 Ym2612 { get; } = new();
     public GenesisPsg Psg { get; } = new();
     public ControllerPorts Controllers { get; } = new();
@@ -89,7 +93,7 @@ public sealed class GenesisBus : IZ80Bus
                 AdditionalMasterCycles += 7;
                 if ((address & 0x6000) == 0x4000)
                 {
-                    return Ym2612.ReadStatus((int)(address & 3), Vdp.MasterCycles);
+                    return Ym2612.ReadStatus((int)(address & 3), Clock.MasterCycles);
                 }
                 return ReadMemory((ushort)(address & 0x7FFF));
             }
@@ -172,9 +176,9 @@ public sealed class GenesisBus : IZ80Bus
         {
             return (address & 0x1C) switch
             {
-                0 => Vdp.ReadData(),
-                4 => (ushort)((Vdp.ReadStatus(InstructionMasterCycles) & 0x03FF) | ((ReadPrefetchedWord?.Invoke() ?? 0) & 0xFC00)),
-                8 or 12 => Vdp.ReadCounter(),
+                0 => Video.ReadData(),
+                4 => (ushort)((Video.ReadStatus(InstructionMasterCycles) & 0x03FF) | ((ReadPrefetchedWord?.Invoke() ?? 0) & 0xFC00)),
+                8 or 12 => Video.ReadCounter(),
                 _ => 0
             };
         }
@@ -207,7 +211,7 @@ public sealed class GenesisBus : IZ80Bus
                 if ((address & 0x6000) == 0x4000)
                 {
                     PortWritten?.Invoke(new GenesisPortWrite("YM", 0xA04000 | (address & 3), 1, value));
-                    Ym2612.Write((int)(address & 3), value, Vdp.MasterCycles);
+                    Ym2612.Write((int)(address & 3), value, Clock.MasterCycles);
                     return;
                 }
                 WriteMemory((ushort)(address & 0x7FFF), value);
@@ -236,7 +240,7 @@ public sealed class GenesisBus : IZ80Bus
             if (released && resetReleased is false)
             {
                 Z80Reset?.Invoke();
-                Ym2612.Reset(Vdp.MasterCycles);
+                Ym2612.Reset(Clock.MasterCycles);
                 if (busRequested is false)
                 {
                     Z80Resumed?.Invoke();
@@ -244,7 +248,7 @@ public sealed class GenesisBus : IZ80Bus
             }
             else if (released is false)
             {
-                Ym2612.Reset(Vdp.MasterCycles);
+                Ym2612.Reset(Clock.MasterCycles);
             }
             resetReleased = released;
             return;
@@ -282,19 +286,19 @@ public sealed class GenesisBus : IZ80Bus
         }
         if ((address & 0xE700E0) == 0xC00000)
         {
-            VdpPortWritten?.Invoke(address, value, Vdp.MasterCycles);
+            VdpPortWritten?.Invoke(address, value, Clock.MasterCycles);
             switch (address & 0x1C)
             {
                 case 0:
                 {
                     PortWritten?.Invoke(new GenesisPortWrite("VDP", address, 2, value));
-                    Vdp.WriteData(value);
+                    Video.WriteData(value);
                     break;
                 }
                 case 4:
                 {
                     PortWritten?.Invoke(new GenesisPortWrite("VDP", address, 2, value));
-                    Vdp.WriteControl(value);
+                    Video.WriteControl(value);
                     break;
                 }
                 case 0x10:
@@ -415,10 +419,11 @@ public sealed class GenesisBus : IZ80Bus
     private void RequestMainBus()
     {
         var requestCycles = FrameStart + SoundMasterCycles + SoundAccessCycles * 15L;
-        if (requestCycles < Vdp.MainBusDmaEnd)
+        var grantedCycles = VideoTiming.WaitForMainBus(requestCycles);
+        if (grantedCycles > requestCycles)
         {
-            SoundMasterCycles += Vdp.MainBusDmaEnd - requestCycles;
-            Z80WaitingForDma = Vdp.MainBusDmaActive;
+            SoundMasterCycles += grantedCycles - requestCycles;
+            Z80WaitingForDma = VideoTiming.MainBusDmaActive;
         }
         MainBusWait?.Invoke((int)(((SoundMasterCycles + SoundAccessCycles * 15L) % 7 + 72) / 7 * 7));
         SoundMasterCycles += 45;

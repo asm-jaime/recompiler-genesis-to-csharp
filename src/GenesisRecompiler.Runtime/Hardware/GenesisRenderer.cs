@@ -1,8 +1,12 @@
+using GenesisRecompiler.Runtime.Video;
+
 namespace GenesisRecompiler.Runtime.Hardware;
 
 public sealed class GenesisRenderer
 {
-    private readonly GenesisVdp vdp;
+    private readonly VideoMemory memory;
+    private readonly VideoRegisters registers;
+    private readonly VideoClock clock;
     private readonly int[] spritePixels = new int[320];
     private bool spriteMaskPending;
     private readonly Sprite[] preparedSprites = new Sprite[20];
@@ -10,12 +14,14 @@ public sealed class GenesisRenderer
     private int preparedCount;
     private bool limitSpritesDuringBlanking;
 
-    public GenesisRenderer(GenesisVdp vdp)
+    public GenesisRenderer(VideoMemory memory, VideoClock clock)
     {
-        this.vdp = vdp;
-        vdp.RegisterWritten += RegisterWritten;
-        vdp.RegisterWriting += RegisterWriting;
-        vdp.ColorWriting += ColorWriting;
+        this.memory = memory;
+        registers = memory.Registers;
+        this.clock = clock;
+        memory.RegisterWritten += RegisterWritten;
+        memory.RegisterWriting += RegisterWriting;
+        memory.ColorWriting += ColorWriting;
     }
 
     public bool PlayMode { get; set; }
@@ -25,7 +31,7 @@ public sealed class GenesisRenderer
 
     public void BeginFrame()
     {
-        var width = (vdp.Registers[12] & 1) switch { 0 => 256, _ => 320 };
+        var width = registers.DisplayWidth;
         if (Width != width)
         {
             Width = width;
@@ -45,7 +51,7 @@ public sealed class GenesisRenderer
 
     private void ColorWriting(int address, ushort packed)
     {
-        if (PlayMode is false && vdp.Line < vdp.ActiveHeight && ReadWord(vdp.Cram, address) != packed)
+        if (PlayMode is false && clock.Line < clock.ActiveHeight && ReadWord(memory.Cram, address) != packed)
         {
             throw new NotSupportedException("Active-display CRAM change is not supported yet");
         }
@@ -53,11 +59,11 @@ public sealed class GenesisRenderer
 
     private void RegisterWriting(int register, byte value)
     {
-        if (vdp.Line >= vdp.ActiveHeight || PlayMode)
+        if (clock.Line >= clock.ActiveHeight || PlayMode)
         {
             return;
         }
-        if (register == 7 && ReadWord(vdp.Cram, (vdp.Registers[7] & 0x3F) * 2) == ReadWord(vdp.Cram, (value & 0x3F) * 2))
+        if (register == 7 && ReadWord(memory.Cram, registers.Backdrop * 2) == ReadWord(memory.Cram, (value & 0x3F) * 2))
         {
             return;
         }
@@ -75,25 +81,25 @@ public sealed class GenesisRenderer
             17 or 18 => 0x9F,
             _ => 0
         };
-        var changed = (vdp.Registers[register] ^ value) & mask;
+        var changed = (registers[register] ^ value) & mask;
         if (register == 11 && (changed & 4) == 0)
         {
             return;
         }
         if (register == 1 && changed == 0x40)
         {
-            var offset = vdp.MasterCycles - vdp.LineStart;
+            var offset = clock.MasterCycles - clock.LineStart;
             if ((value & 0x40) != 0 && offset > 360 || (value & 0x40) == 0 && offset >= 0 && offset <= 860)
             {
                 return;
             }
         }
-        var displayEnabled = (vdp.Registers[1] & 0x40) != 0;
+        var displayEnabled = registers.DisplayEnabled;
         if (register == 1 && (value & 0x40) != 0)
         {
             displayEnabled = true;
         }
-        var affectsBackdrop = register == 7 || (register is 0 or 12 && (vdp.Registers[1] & 4) != 0);
+        var affectsBackdrop = register == 7 || (register is 0 or 12 && registers.Mode5);
         if (changed != 0 && (displayEnabled || affectsBackdrop))
         {
             throw new NotSupportedException($"Mid-line VDP register {register} change is not supported yet");
@@ -102,11 +108,11 @@ public sealed class GenesisRenderer
 
     private void RegisterWritten(int register, byte previous)
     {
-        if (register == 1 && ((previous ^ vdp.Registers[1]) & 0x40) != 0 && vdp.Line < vdp.ActiveHeight)
+        if (register == 1 && ((previous ^ registers[1]) & 0x40) != 0 && clock.Line < clock.ActiveHeight)
         {
             RedrawDisplayChange();
         }
-        if (register == 12 && ((previous ^ vdp.Registers[12]) & 1) != 0 && vdp.Line >= vdp.ActiveHeight)
+        if (register == 12 && ((previous ^ registers[12]) & 1) != 0 && clock.Line >= clock.ActiveHeight)
         {
             BeginFrame();
         }
@@ -114,13 +120,13 @@ public sealed class GenesisRenderer
 
     private void RedrawDisplayChange()
     {
-        var offset = vdp.MasterCycles - vdp.LineStart;
+        var offset = clock.MasterCycles - clock.LineStart;
         if (offset <= 860)
         {
-            limitSpritesDuringBlanking = (vdp.Registers[1] & 0x40) != 0;
+            limitSpritesDuringBlanking = registers.DisplayEnabled;
             try
             {
-                RenderLine(vdp.Line);
+                RenderLine(clock.Line);
             }
             finally
             {
@@ -128,22 +134,22 @@ public sealed class GenesisRenderer
             }
             return;
         }
-        var clocksPerPixel = (vdp.Registers[12] & 1) switch { 0 => 10, _ => 8 };
+        var clocksPerPixel = registers.WideMode switch { false => 10, true => 8 };
         var firstVisibleColumn = (int)((offset - 860) / clocksPerPixel) + 16;
         if (firstVisibleColumn < Width)
         {
-            RenderLine(vdp.Line);
-            var backdrop = ReadColor(vdp.Registers[7] & 0x3F);
+            RenderLine(clock.Line);
+            var backdrop = ReadColor(registers.Backdrop);
             for (var column = 0; column < firstVisibleColumn; column++)
             {
-                StoreColor(vdp.Line, column, backdrop);
+                StoreColor(clock.Line, column, backdrop);
             }
         }
     }
 
     public void RenderLine(int line)
     {
-        if ((vdp.Registers[1] & 0x40) != 0)
+        if (registers.DisplayEnabled)
         {
             ValidateMode();
             ValidateWindowScroll(line);
@@ -153,8 +159,8 @@ public sealed class GenesisRenderer
             }
             RenderSprites();
         }
-        var backdrop = ReadColor(vdp.Registers[7] & 0x3F);
-        if ((vdp.Registers[12] & 8) != 0)
+        var backdrop = ReadColor(registers.Backdrop);
+        if (registers.ShadowHighlight)
         {
             RenderShadowHighlightLine(line);
             return;
@@ -162,7 +168,7 @@ public sealed class GenesisRenderer
         for (var column = 0; column < Width; column++)
         {
             var color = backdrop;
-            if ((vdp.Registers[1] & 0x40) != 0)
+            if (registers.DisplayEnabled)
             {
                 var back = ReadPlanePixel(1, column, line);
                 var front = ReadPlanePixel(0, column, line);
@@ -187,7 +193,7 @@ public sealed class GenesisRenderer
             }
             StoreColor(line, column, color);
         }
-        if ((vdp.Registers[1] & 0x40) != 0 && line < Height - 1)
+        if (registers.DisplayEnabled && line < Height - 1)
         {
             PrepareSprites(line + 1);
         }
@@ -195,10 +201,10 @@ public sealed class GenesisRenderer
 
     private void RenderShadowHighlightLine(int line)
     {
-        var displayEnabled = (vdp.Registers[1] & 0x40) != 0;
+        var displayEnabled = registers.DisplayEnabled;
         for (var column = 0; column < Width; column++)
         {
-            var pixel = vdp.Registers[7] & 0x3F;
+            var pixel = registers.Backdrop;
             var intensity = 1;
             if (displayEnabled)
             {
@@ -259,9 +265,8 @@ public sealed class GenesisRenderer
     {
         preparedLine = line;
         preparedCount = 0;
-        var displayWidth = (vdp.Registers[12] & 1) switch { 0 => 256, _ => 320 };
-        var tableMask = (vdp.Registers[12] & 1) switch { 0 => 0x7F, _ => 0x7E };
-        var table = (vdp.Registers[5] & tableMask) << 9;
+        var displayWidth = registers.DisplayWidth;
+        var table = registers.SpriteTable;
         var spriteLimit = displayWidth / 16;
         var linkLimit = displayWidth / 4;
         var parseLimit = linkLimit;
@@ -273,8 +278,8 @@ public sealed class GenesisRenderer
         for (var visited = 0; visited < parseLimit; visited++)
         {
             var address = table + link * 8;
-            var vertical = (ReadWord(vdp.SpriteCache, link * 8) & 0x1FF) - 128;
-            var sizeLink = ReadWord(vdp.SpriteCache, link * 8 + 2);
+            var vertical = (ReadWord(memory.SpriteCache, link * 8) & 0x1FF) - 128;
+            var sizeLink = ReadWord(memory.SpriteCache, link * 8 + 2);
             var height = (((sizeLink >> 8) & 3) + 1) * 8;
             var width = (((sizeLink >> 10) & 3) + 1) * 8;
             if (line >= vertical && line < vertical + height)
@@ -283,8 +288,8 @@ public sealed class GenesisRenderer
                 {
                     break;
                 }
-                var horizontal = ReadWord(vdp.Vram, address + 6) & 0x1FF;
-                var attribute = ReadWord(vdp.Vram, address + 4);
+                var horizontal = ReadWord(memory.Vram, address + 6) & 0x1FF;
+                var attribute = ReadWord(memory.Vram, address + 4);
                 preparedSprites[preparedCount++] = new Sprite(horizontal, line - vertical, width, height, attribute);
             }
             link = sizeLink & 0x7F;
@@ -298,7 +303,7 @@ public sealed class GenesisRenderer
     private void RenderSprites()
     {
         Array.Clear(spritePixels);
-        var displayWidth = (vdp.Registers[12] & 1) switch { 0 => 256, _ => 320 };
+        var displayWidth = registers.DisplayWidth;
         var pixelLimit = displayWidth;
         if (limitSpritesDuringBlanking)
         {
@@ -401,24 +406,24 @@ public sealed class GenesisRenderer
 
     private void ValidateMode()
     {
-        if ((vdp.Registers[1] & 4) == 0)
+        if (registers.Mode5 is false)
         {
             throw new NotSupportedException("Enabled Mode 4 rendering is not supported yet");
         }
-        if ((vdp.Registers[0] & 0x20) != 0)
+        if (registers.LeftColumnBlanked)
         {
             throw new NotSupportedException("Mode 5 left-column blanking is not supported yet");
         }
-        if ((vdp.Registers[1] & 8) != 0)
+        if (registers.TallDisplay)
         {
             throw new NotSupportedException("240-line rendering is not supported yet");
         }
-        if ((vdp.Registers[12] & 6) != 0)
+        if (registers.InterlaceMode != 0)
         {
             throw new NotSupportedException("Interlaced rendering is not supported yet");
         }
-        if ((vdp.Registers[12] & 8) != 0 && PlayMode is false
-            && (vdp.Registers[12] != 8 || (vdp.Registers[0] & 4) == 0))
+        if (registers.ShadowHighlight && PlayMode is false
+            && (registers[12] != 8 || registers.FullPalette is false))
         {
             throw new NotSupportedException("Shadow/highlight rendering with unobserved video mode is not supported yet");
         }
@@ -430,9 +435,9 @@ public sealed class GenesisRenderer
         {
             return;
         }
-        var horizontalMask = (vdp.Registers[11] & 3) switch { 0 => 0, 1 => 7, 2 => 0xF8, _ => 0xFF };
-        var scrollAddress = ((vdp.Registers[13] & 0x3F) << 10) + (line & horizontalMask) * 4;
-        if ((ReadWord(vdp.Vram, scrollAddress) & 15) != 0)
+        var horizontalMask = registers.HorizontalScrollMode switch { 0 => 0, 1 => 7, 2 => 0xF8, _ => 0xFF };
+        var scrollAddress = registers.HorizontalScrollTable + (line & horizontalMask) * 4;
+        if ((ReadWord(memory.Vram, scrollAddress) & 15) != 0)
         {
             throw new NotSupportedException("Partial window with plane A fine horizontal scroll is not supported yet");
         }
@@ -440,65 +445,51 @@ public sealed class GenesisRenderer
 
     private int ReadPlanePixel(int plane, int column, int line)
     {
-        var horizontalMask = (vdp.Registers[11] & 3) switch { 0 => 0, 1 => 7, 2 => 0xF8, _ => 0xFF };
-        var scrollAddress = ((vdp.Registers[13] & 0x3F) << 10) + (line & horizontalMask) * 4 + plane * 2;
-        var horizontal = ReadWord(vdp.Vram, scrollAddress) & 0x3FF;
-        var vertical = ReadWord(vdp.Vsram, plane * 2);
-        if ((vdp.Registers[11] & 4) != 0)
+        var horizontalMask = registers.HorizontalScrollMode switch { 0 => 0, 1 => 7, 2 => 0xF8, _ => 0xFF };
+        var scrollAddress = registers.HorizontalScrollTable + (line & horizontalMask) * 4 + plane * 2;
+        var horizontal = ReadWord(memory.Vram, scrollAddress) & 0x3FF;
+        var vertical = ReadWord(memory.Vsram, plane * 2);
+        if (registers.ColumnVerticalScroll)
         {
             var scrollColumn = (column - (horizontal & 15)) >> 4;
             if (scrollColumn < 0)
             {
                 vertical = 0;
-                if ((vdp.Registers[12] & 1) != 0)
+                if (registers.WideMode)
                 {
-                    vertical = ReadWord(vdp.Vsram, 76) & ReadWord(vdp.Vsram, 78);
+                    vertical = ReadWord(memory.Vsram, 76) & ReadWord(memory.Vsram, 78);
                 }
             }
             else
             {
-                vertical = ReadWord(vdp.Vsram, scrollColumn * 4 + plane * 2);
+                vertical = ReadWord(memory.Vsram, scrollColumn * 4 + plane * 2);
             }
         }
-        var columns = PlaneCells(vdp.Registers[16] & 3);
-        var rows = PlaneCells((vdp.Registers[16] >> 4) & 3);
+        var columns = registers.PlaneColumns;
+        var rows = registers.PlaneRows;
         var sourceColumn = (column - horizontal) & (columns * 8 - 1);
         var sourceLine = (line + vertical) & (rows * 8 - 1);
         var table = plane switch
         {
-            0 => (vdp.Registers[2] & 0x38) << 10,
-            _ => (vdp.Registers[4] & 7) << 13
+            0 => registers.PlaneATable,
+            _ => registers.PlaneBTable
         };
         var rowAddress = ((sourceLine >> 3) * columns * 2) & 0x1FC0;
-        var attribute = ReadWord(vdp.Vram, table + rowAddress + (sourceColumn >> 3) * 2);
+        var attribute = ReadWord(memory.Vram, table + rowAddress + (sourceColumn >> 3) * 2);
         return ReadTilePixel(attribute, sourceColumn & 7, sourceLine & 7);
-    }
-
-    private int PlaneCells(int size)
-    {
-        return size switch
-        {
-            0 => 32,
-            1 => 64,
-            3 => 128,
-            _ => throw new NotSupportedException("Invalid plane size 2 is not supported yet")
-        };
     }
 
     private bool InsideWindow(int column, int line)
     {
-        var horizontal = vdp.Registers[17];
-        var vertical = vdp.Registers[18];
-        return (column >= ((horizontal & 31) * 16)) == ((horizontal & 0x80) != 0)
-            || (line >= ((vertical & 31) * 8)) == ((vertical & 0x80) != 0);
+        return (column >= registers.WindowColumn * 16) == registers.WindowRight
+            || (line >= registers.WindowRow * 8) == registers.WindowDown;
     }
 
     private int ReadWindowPixel(int column, int line)
     {
-        var columns = (vdp.Registers[12] & 1) switch { 0 => 32, _ => 64 };
-        var tableMask = (vdp.Registers[12] & 1) switch { 0 => 0x3E, _ => 0x3C };
-        var table = (vdp.Registers[3] & tableMask) << 10;
-        var attribute = ReadWord(vdp.Vram, table + (line >> 3) * columns * 2 + (column >> 3) * 2);
+        var columns = registers.WindowColumns;
+        var table = registers.WindowTable;
+        var attribute = ReadWord(memory.Vram, table + (line >> 3) * columns * 2 + (column >> 3) * 2);
         return ReadTilePixel(attribute, column & 7, line & 7);
     }
 
@@ -513,15 +504,15 @@ public sealed class GenesisRenderer
             line = 7 - line;
         }
         var address = (attribute & 0x7FF) * 32 + line * 4 + column / 2;
-        var pixel = vdp.Vram[address];
+        var pixel = memory.Vram[address];
         var shift = (column & 1) switch { 0 => 4, _ => 0 };
         return ((attribute >> 9) & 0x70) | ((pixel >> shift) & 15);
     }
 
     private int ReadColor(int index)
     {
-        var packed = ReadWord(vdp.Cram, index * 2);
-        if ((vdp.Registers[0] & 4) == 0)
+        var packed = ReadWord(memory.Cram, index * 2);
+        if (registers.FullPalette is false)
         {
             packed &= 0x49;
         }
@@ -530,8 +521,8 @@ public sealed class GenesisRenderer
 
     private int ReadColor(int index, int intensity)
     {
-        var packed = ReadWord(vdp.Cram, index * 2);
-        if ((vdp.Registers[0] & 4) == 0)
+        var packed = ReadWord(memory.Cram, index * 2);
+        if (registers.FullPalette is false)
         {
             packed &= 0x49;
         }

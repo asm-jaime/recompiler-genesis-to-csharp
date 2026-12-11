@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using GenesisRecompiler.Runtime.Video;
 
 namespace GenesisRecompiler.Runtime.Hardware;
 
@@ -16,6 +17,9 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
     private readonly RecompiledMachine machine;
     private readonly IRecompiledProgram program;
     private readonly Z80Cpu sound;
+    private readonly GenesisVdp vdp;
+    private readonly VideoRegisters registers;
+    private IVideoTiming videoTiming;
     private readonly List<(long Time, Action Action)> events = [];
     private int nextEvent;
     private long cycles;
@@ -28,25 +32,39 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
     public GenesisConsole(byte[] rom, Func<RecompiledMachine, IRecompiledProgram> createProgram, byte[]? savedRam = null)
     {
         this.rom = rom;
-        Bus = new GenesisBus(rom);
+        Clock = new VideoClock();
+        VideoMemory = new VideoMemory();
+        registers = VideoMemory.Registers;
+        vdp = new GenesisVdp(Clock, VideoMemory, registers);
+        videoTiming = vdp;
+        Bus = new GenesisBus(rom, Clock, vdp, vdp);
+        Clock.LinesPerFrame = Bus.Region.LinesPerFrame;
+        vdp.ReadDmaWord = address => Bus.ReadWord(address, M68000AccessKind.Read, true);
+        Video = new VideoScene(VideoMemory);
         if (savedRam is not null)
         {
             savedRam.CopyTo(Bus.Sram, 0);
         }
 
-        Renderer = new GenesisRenderer(Bus.Vdp) { PlayMode = true };
+        Renderer = new GenesisRenderer(VideoMemory, Clock) { PlayMode = true };
         machine = new RecompiledMachine(this) { Devices = this };
         program = createProgram(machine);
         sound = new Z80Cpu(Bus);
         Bus.Z80Reset = sound.Reset;
         Bus.Z80Resumed = () => soundCycles = cycles;
         Bus.SynchronizeZ80 = () => RunSound(cycles);
-        Bus.Vdp.InterruptChanged = UpdateInterrupt;
+        vdp.InterruptChanged = UpdateInterrupt;
         Bus.InterruptAcknowledged = _ => { };
         Bus.MainBusWait = delay => cycles += delay;
     }
 
     public GenesisBus Bus { get; }
+
+    public VideoClock Clock { get; }
+
+    public VideoMemory VideoMemory { get; }
+
+    public VideoScene Video { get; }
 
     public int LinesPerFrame => Bus.Region.LinesPerFrame;
 
@@ -66,6 +84,15 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
     public GenesisAudio? Audio { get; private set; }
 
     public Action? FrameCompleted { get; set; }
+
+    public CountingVideoPorts CountVideoAccesses()
+    {
+        var counting = new CountingVideoPorts(Bus.Video, videoTiming, Clock);
+        Bus.Video = counting;
+        Bus.VideoTiming = counting;
+        videoTiming = counting;
+        return counting;
+    }
 
     public void Run()
     {
@@ -89,7 +116,7 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
 
     public void Instruction(RecompiledMachine executing, uint address)
     {
-        cycles = Math.Max(cycles + Bus.AdditionalMasterCycles, Bus.Vdp.ProcessorWaitUntil) + MasterCyclesPerInstruction;
+        cycles = videoTiming.WaitForProcessor(cycles + Bus.AdditionalMasterCycles) + MasterCyclesPerInstruction;
         Bus.AdditionalMasterCycles = 0;
         FinishInstructionStart(executing, address);
     }
@@ -107,7 +134,7 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
             }
         }
 
-        Bus.Vdp.MasterCycles = cycles;
+        Clock.MasterCycles = cycles;
         if (interruptLevel > ((executing.Status >> 8) & 7))
         {
             TakeInterrupt(executing, address, interruptLevel);
@@ -118,7 +145,7 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
     {
         RequireAligned(address, size);
         address &= 0xFFFFFF;
-        Bus.Vdp.MasterCycles = cycles;
+        Clock.MasterCycles = cycles;
         return size switch
         {
             RecompiledSize.Byte => Bus.ReadByte(address, M68000AccessKind.Read, true),
@@ -131,7 +158,7 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
     {
         RequireAligned(address, size);
         address &= 0xFFFFFF;
-        Bus.Vdp.MasterCycles = cycles;
+        Clock.MasterCycles = cycles;
         switch (size)
         {
             case RecompiledSize.Byte:
@@ -174,14 +201,13 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
 
     private void Acknowledge()
     {
-        if (Bus.Vdp.VerticalInterruptPending && interruptLevel == 6)
+        if (vdp.VerticalInterruptPending && interruptLevel == 6)
         {
-            Bus.Vdp.VerticalInterruptPending = false;
-            Bus.Vdp.Status &= 0xFF7F;
+            vdp.AcknowledgeVerticalInterrupt();
         }
         else
         {
-            Bus.Vdp.HorizontalInterruptPending = false;
+            vdp.AcknowledgeHorizontalInterrupt();
         }
 
         UpdateInterrupt();
@@ -189,7 +215,6 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
 
     private void BeginFrame()
     {
-        var vdp = Bus.Vdp;
         events.Clear();
         nextEvent = 0;
         Bus.FrameStart = frameStart;
@@ -197,19 +222,19 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
         if (firstFrame is false)
         {
             Renderer.BeginFrame();
-            vdp.ActiveHeight = (vdp.Registers[1] & 4) switch
+            Clock.ActiveHeight = registers.Mode5 switch
             {
-                0 => 192,
-                _ => 224
+                false => 192,
+                true => 224
             };
         }
 
-        vdp.Status = (ushort)((vdp.Status & 0xFEED) | 8);
-        var activeHeight = vdp.ActiveHeight;
+        vdp.EnterVerticalBlank();
+        var activeHeight = Clock.ActiveHeight;
         SetLine(activeHeight, frameStart);
         TickHorizontalCounter(false);
         var frameInterruptCycle = 770;
-        if ((vdp.Registers[12] & 1) != 0)
+        if (registers.WideMode)
         {
             frameInterruptCycle = 788;
         }
@@ -218,8 +243,7 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
         {
             events.Add((frameStart + frameInterruptCycle, () =>
             {
-                vdp.VerticalInterruptPending = true;
-                vdp.Status |= 0x80;
+                vdp.RaiseVerticalInterrupt();
                 UpdateInterrupt();
                 sound.SetInterruptLine(true);
             }));
@@ -240,12 +264,12 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
                 RunSound(start);
                 if (current == LinesPerFrame - 1)
                 {
-                    vdp.Status &= 0xFFF7;
-                    horizontalCounter = vdp.Registers[10];
+                    vdp.LeaveVerticalBlank();
+                    horizontalCounter = registers.HorizontalInterruptCounter;
                 }
 
                 SetLine(current, start);
-                if (current == LinesPerFrame - 1 && (vdp.Registers[1] & 0x40) != 0)
+                if (current == LinesPerFrame - 1 && registers.DisplayEnabled)
                 {
                     Renderer.PrepareSprites(0);
                 }
@@ -282,20 +306,20 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
 
     private void SetLine(int line, long start)
     {
-        Bus.Vdp.Line = line;
-        Bus.Vdp.LineStart = start;
-        Bus.Vdp.MasterCycles = start;
-        if (line <= Bus.Vdp.ActiveHeight || line == LinesPerFrame - 1)
+        Clock.Line = line;
+        Clock.LineStart = start;
+        Clock.MasterCycles = start;
+        if (line <= Clock.ActiveHeight || line == LinesPerFrame - 1)
         {
-            var waitingForDma = Bus.Vdp.MainBusDmaActive;
-            Bus.Vdp.AdvanceDma();
+            var waitingForDma = videoTiming.MainBusDmaActive;
+            vdp.AdvanceDma();
             if (waitingForDma)
             {
-                cycles = Math.Max(cycles, Bus.Vdp.ProcessorWaitUntil);
+                cycles = videoTiming.WaitForProcessor(cycles);
                 if (Bus.Z80WaitingForDma)
                 {
-                    soundCycles = Bus.Vdp.MainBusDmaEnd;
-                    Bus.Z80WaitingForDma = Bus.Vdp.MainBusDmaActive;
+                    soundCycles = videoTiming.MainBusDmaEnd;
+                    Bus.Z80WaitingForDma = videoTiming.MainBusDmaActive;
                 }
             }
         }
@@ -307,10 +331,10 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
         {
             if (decrement)
             {
-                horizontalCounter = Bus.Vdp.Registers[10];
+                horizontalCounter = registers.HorizontalInterruptCounter;
             }
 
-            Bus.Vdp.HorizontalInterruptPending = true;
+            vdp.RaiseHorizontalInterrupt();
             UpdateInterrupt();
         }
         else if (decrement)
@@ -321,14 +345,13 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
 
     private void UpdateInterrupt()
     {
-        var vdp = Bus.Vdp;
         var level = 0;
-        if (vdp.HorizontalInterruptPending && (vdp.Registers[0] & 0x10) != 0)
+        if (vdp.HorizontalInterruptPending && registers.HorizontalInterruptEnabled)
         {
             level = 4;
         }
 
-        if (vdp.VerticalInterruptPending && (vdp.Registers[1] & 0x20) != 0)
+        if (vdp.VerticalInterruptPending && registers.VerticalInterruptEnabled)
         {
             level = 6;
         }
