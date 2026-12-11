@@ -76,6 +76,24 @@ public sealed class RoutineDiscoveryTests
     }
 
     [Test]
+    public void discovery_should_take_every_case_of_a_word_offset_switch_bounded_by_a_compare()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x00000200)
+            .Words(0x200, 0x6000, 0x0010, 0x7000, 0x4E75, 0x7001, 0x4E75, 0x70FF, 0x4E75, 0x4E71)
+            .Words(0x212, 0x0C01, 0x0001, 0x6200, 0xFFF4, 0x7000, 0x1001, 0xD080, 0x303B, 0x0006, 0x4EFB, 0x0002)
+            .Words(0x228, 0xFFDC, 0xFFE0, 0xFFE8, 0x0000);
+
+        // Act
+        var map = new RoutineDiscovery().Discover(rom.Bytes);
+
+        // Assert
+        map.Routine(0x200).JumpTargets.Should().Equal(0x204u, 0x208u);
+        map.UnresolvedJumps.Should().BeEmpty();
+    }
+
+    [Test]
     public void discovery_should_take_every_case_of_a_word_offset_switch_reached_from_two_routines()
     {
         // Arrange

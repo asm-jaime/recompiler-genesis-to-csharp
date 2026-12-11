@@ -5,6 +5,7 @@ namespace GenesisRecompiler.Discovery;
 public sealed class JumpTableReader(RomImage rom, InstructionDecoder decoder, CodeClaims claims, StaticOperands staticOperands, CodeProbe probe)
 {
     private const int MaximumCases = 1024;
+    private const int BoundSearchLength = 16;
 
     private readonly Dictionary<uint, IReadOnlyList<uint>> tablesRead = [];
 
@@ -104,7 +105,7 @@ public sealed class JumpTableReader(RomImage rom, InstructionDecoder decoder, Co
         var index = WriterAt(before, position);
         if (index is { Operation: Operation.Move, Size: OperandSize.Word, Source: not null } && LoadsFromSameTable(index.Source, operand, baseRegister))
         {
-            return WordOffsetTable(tableBase);
+            return WordOffsetTable(tableBase, CaseCount(before, IndexRegister(operand)));
         }
 
         return BranchTable(tableBase);
@@ -160,7 +161,52 @@ public sealed class JumpTableReader(RomImage rom, InstructionDecoder decoder, Co
         };
     }
 
-    private IReadOnlyList<uint>? WordOffsetTable(uint tableBase)
+    private int? CaseCount(IReadOnlyList<Instruction> before, Operand index)
+    {
+        var related = new HashSet<Operand> { index };
+        var first = Math.Max(0, before.Count - BoundSearchLength);
+        for (var position = before.Count - 2; position >= first; position--)
+        {
+            var instruction = before[position];
+            if (instruction.Destination is { } destination && related.Contains(destination))
+            {
+                var bound = BoundOf(instruction, before[position + 1]);
+                if (bound is not null)
+                {
+                    return bound;
+                }
+
+                if (instruction is { Operation: Operation.MoveQuick or Operation.Clear })
+                {
+                    related.Remove(destination);
+                }
+
+                if (instruction is { Operation: Operation.Move, Source.Mode: AddressingMode.DataRegister })
+                {
+                    related.Add(instruction.Source);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private int? BoundOf(Instruction compare, Instruction branch)
+    {
+        if (compare is not { Operation: Operation.Compare or Operation.CompareImmediate, Source: { Mode: AddressingMode.Immediate } limit })
+        {
+            return null;
+        }
+
+        return branch switch
+        {
+            { Operation: Operation.Branch, Condition: Condition.Higher } => (int)limit.Value + 1,
+            { Operation: Operation.Branch, Condition: Condition.CarryClear } => (int)limit.Value,
+            _ => null
+        };
+    }
+
+    private IReadOnlyList<uint>? WordOffsetTable(uint tableBase, int? caseCount)
     {
         if (tablesRead.TryGetValue(tableBase, out var known))
         {
@@ -170,7 +216,7 @@ public sealed class JumpTableReader(RomImage rom, InstructionDecoder decoder, Co
         var targets = new List<uint>();
         var end = rom.Length;
         var address = tableBase;
-        while (address + 2 <= end && targets.Count < MaximumCases && claims.IsFree(address, 2))
+        while (address + 2 <= end && targets.Count < (caseCount ?? MaximumCases) && claims.IsFree(address, 2))
         {
             var target = (uint)(tableBase + (short)rom.ReadWord(address)) & RomImage.AddressMask;
             var insideTable = target >= tableBase && target < address + 2;
@@ -180,7 +226,7 @@ public sealed class JumpTableReader(RomImage rom, InstructionDecoder decoder, Co
             }
 
             targets.Add(target);
-            if (target > tableBase && target < end)
+            if (caseCount is null && target > tableBase && target < end)
             {
                 end = target;
             }
