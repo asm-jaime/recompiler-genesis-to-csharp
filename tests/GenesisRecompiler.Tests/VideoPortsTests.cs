@@ -13,7 +13,7 @@ public sealed class VideoPortsTests
         // Arrange
         var memory = new VideoMemory();
         var recording = new RecordingVideoMemory(memory);
-        IVideoPorts ports = new GenesisVdp(new VideoClock(), recording, memory.Registers);
+        IVideoPorts ports = new VideoPortAdapter(new VideoClock(), recording, memory.Registers);
 
         // Act
         ports.WriteControl(0x8114);

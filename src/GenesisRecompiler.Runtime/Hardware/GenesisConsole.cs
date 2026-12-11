@@ -17,7 +17,7 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
     private readonly RecompiledMachine machine;
     private readonly IRecompiledProgram program;
     private readonly Z80Cpu sound;
-    private readonly GenesisVdp vdp;
+    private readonly VideoPortAdapter vdp;
     private readonly VideoRegisters registers;
     private IVideoTiming videoTiming;
     private VideoUploadRecorder? uploadRecorder;
@@ -37,7 +37,7 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
         Clock = new VideoClock();
         VideoMemory = new VideoMemory();
         registers = VideoMemory.Registers;
-        vdp = new GenesisVdp(Clock, VideoMemory, registers);
+        vdp = new VideoPortAdapter(Clock, VideoMemory, registers);
         videoTiming = vdp;
         Bus = new GenesisBus(rom, Clock, vdp, vdp);
         Clock.LinesPerFrame = Bus.Region.LinesPerFrame;

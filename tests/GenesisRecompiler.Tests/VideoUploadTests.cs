@@ -13,7 +13,7 @@ public sealed class VideoUploadTests
         // Arrange
         var memory = new VideoMemory();
         var recorder = new VideoUploadRecorder(memory);
-        IVideoPorts ports = new GenesisVdp(new VideoClock(), recorder, memory.Registers) { ReadDmaWord = address => (ushort)address };
+        IVideoPorts ports = new VideoPortAdapter(new VideoClock(), recorder, memory.Registers) { ReadDmaWord = address => (ushort)address };
 
         // Act
         foreach (var command in new ushort[] { 0x8114, 0x8F02, 0x9310, 0x9400, 0x9590, 0x960D, 0x9705, 0x4020, 0x0080 })
@@ -32,7 +32,7 @@ public sealed class VideoUploadTests
         // Arrange
         var memory = new VideoMemory();
         var recorder = new VideoUploadRecorder(memory);
-        IVideoPorts ports = new GenesisVdp(new VideoClock(), recorder, memory.Registers);
+        IVideoPorts ports = new VideoPortAdapter(new VideoClock(), recorder, memory.Registers);
 
         // Act
         foreach (var command in new ushort[] { 0x8104, 0x8F02, 0x4040, 0x0000 })
@@ -58,7 +58,7 @@ public sealed class VideoUploadTests
         // Arrange
         var memory = new VideoMemory();
         var recorder = new VideoUploadRecorder(memory);
-        IVideoPorts ports = new GenesisVdp(new VideoClock(), recorder, memory.Registers);
+        IVideoPorts ports = new VideoPortAdapter(new VideoClock(), recorder, memory.Registers);
         foreach (var command in new ushort[] { 0x8114, 0x8F02, 0x4100, 0x0000 })
         {
             ports.WriteControl(command);
