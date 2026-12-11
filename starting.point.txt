@@ -72,6 +72,10 @@ Local games (never in the repository)
   machine D:/buff.game/earthworm-jim-as-csharp.
   Uncharted Waters II: ../uncharted-waters-nh2-as-csharp/uwnh2.bin.
 
+Examples (a separate repository)
+  ../recompiler-genesis-examples: free homebrew ROMs in roms/, and the generated C# project of each game once it
+  plays (roadmap step 9). Free to redistribute, so a test may copy one ROM into fixtures/.
+
 Where it came from
   Copied from ../uncharted-waters-nh-snes-to-cs-by-unit-tests (branch fast-lane): the reference interpreter
   (src/UwNH.Oracle/M68000), RecompiledMachine (src/UwNH.Core/Recompiled) and the ideas of tools/recompile.py.
