@@ -2,7 +2,7 @@ using GenesisRecompiler.Runtime.Video;
 
 namespace GenesisRecompiler.Runtime.Hardware;
 
-public sealed class GenesisRenderer
+public sealed class GenesisRenderer : ILineRenderer
 {
     private readonly VideoMemory memory;
     private readonly VideoRegisters registers;
@@ -261,7 +261,7 @@ public sealed class GenesisRenderer
         }
     }
 
-    internal void PrepareSprites(int line)
+    public void PrepareSprites(int line)
     {
         preparedLine = line;
         preparedCount = 0;

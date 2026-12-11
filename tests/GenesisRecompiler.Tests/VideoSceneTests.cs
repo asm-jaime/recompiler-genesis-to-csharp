@@ -46,4 +46,20 @@ public sealed class VideoSceneTests
         video.HorizontalScroll.Line(0).Should().Be(new PlaneScroll(0x10, 0x20));
         video.VerticalScroll.Column(0).Should().Be(new PlaneScroll(0x30, 0x40));
     }
+
+    [Test]
+    public void vertical_scroll_table_should_give_the_wide_mode_left_column_as_both_last_column_values_combined()
+    {
+        // Arrange
+        var rom = new VideoPortProgram()
+            .Register(1, 0x04).Register(15, 0x02)
+            .VsramWrite(0x4C).Data(0x0123, 0x0731)
+            .Build();
+
+        // Act
+        var video = new ConsoleProgram().RunFrames(rom, 1).Video;
+
+        // Assert
+        (video.VerticalScroll.Column(19), video.VerticalScroll.WideModeLeftColumn).Should().Be((new PlaneScroll(0x123, 0x731), 0x121));
+    }
 }

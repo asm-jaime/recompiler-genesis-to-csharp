@@ -91,4 +91,10 @@ Start
   Local games: ../earthworm-jim-as-csharp (rom.bin there) and ../uncharted-waters-nh2-as-csharp/uwnh2.bin.
 
 PROGRESS
-  (none)
+  Step 1 done: ILineRenderer, SceneRenderer (reads only VideoScene and VideoClock), ComparingRenderer
+    (console.CompareRenderers(), host --compare-renderers), VerticalScrollTable.WideModeLeftColumn with its test,
+    backdrop-only comparing test green.
+  Early local gate (before the program tests): both games, short and long scripts with --compare-renderers, zero
+    differing lines (ewj long 981684 lines, uw2 long 1010700 lines); shots equal the baseline.
+  Early timing, ewj long script, sequential, one game alone: GenesisRenderer 9.60 s / 9.72 s, SceneRenderer alone
+    8.35 s / 8.46 s (patched copy of the generated project), shots equal.

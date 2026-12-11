@@ -74,7 +74,7 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
     public double FramesPerSecond => (double)Bus.Region.MasterClock / MasterCyclesPerFrame;
 
 
-    public GenesisRenderer Renderer { get; }
+    public ILineRenderer Renderer { get; private set; }
 
     public RecompiledMachine Machine => machine;
 
@@ -93,6 +93,13 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
         Bus.VideoTiming = counting;
         videoTiming = counting;
         return counting;
+    }
+
+    public ComparingRenderer CompareRenderers()
+    {
+        var comparing = new ComparingRenderer(this, Renderer, new SceneRenderer(Video, VideoMemory, Clock) { PlayMode = true });
+        Renderer = comparing;
+        return comparing;
     }
 
     public VideoUploadRecorder RecordUploads()
