@@ -1,0 +1,115 @@
+CURRENT TASK: extracted graphics loaded back, edited PNGs drawn by SceneRenderer in place of the ROM's patterns
+STATUS: planned, after task.examples-play (it needs a free game that plays for its local checks)
+
+Why
+  Roadmap step 11, picture from resources. Extraction already writes every drawn upload as an indexed PNG
+  (resources.history/task.graphics-extraction.txt), and SceneRenderer draws only through the video views
+  (resources.history/task.scene-renderer.txt). This task closes the loop: a person edits graphics/ORIGIN.png, starts
+  the game, and sees the edited tiles wherever the game draws those patterns. The game itself does not change: VRAM,
+  CRAM, registers and every value the 68000 or Z80 can read stay the original bytes; only the pixels SceneRenderer
+  samples change. Unchanged files must give exactly the original picture.
+  The edit is not free painting: texts.docs/howto.change-png-resource.txt tells a person what they may change (indices
+  in an indexed PNG, same size, same layout, same name) and what the game does with it. That how-to is the contract
+  of this task: the code does what it says, and where the code has to differ, the how-to changes in the same commit.
+
+What a replacement is (indexed only)
+  - A replaced pattern is 8 x 8 pixel indices 0 to 15 taken from an edited PNG. Index 0 is transparent, as in a
+    pattern. Pixels are drawn with the palette line the cell or sprite selects at draw time, so fades, palette cycling
+    and one pattern drawn with two palette lines keep working. The PNG's own palette is only an editing preview and is
+    never read as colours; an index is never guessed from an RGB value.
+  - Graphics: graphics/ORIGIN.png with ORIGIN.layout.txt ("tile N x X y Y"); without a layout file, tile N sits at
+    (N % 16 * 8, N / 16 * 8), as the extractor writes it. resources.txt gives each graphic's tile count.
+  - Composed tiles: graphics/composed-XXXXXXXX.png and its layout ("tile-XXXXXXXX x X y Y"); a composed tile is keyed
+    by the SHA-1 of its 32 original bytes, so it replaces any VRAM tile with exactly those bytes.
+  - A file that is not 4-bit or 8-bit indexed, is interlaced, has an index above 15 in a used tile, or is smaller than
+    its layout, is refused with one line naming the file and the reason, ending with
+    "see texts.docs/howto.change-png-resource.txt"; the other files still load.
+
+When a VRAM tile takes a replacement (the stale rule)
+  - Provenance comes from VideoUploadRecorder (already wired in play for F12; wired in --script when resources load).
+    A tile slot resolves to graphic ORIGIN tile N when its majority owner is the upload named ORIGIN at tile N (the
+    same rule extraction uses) AND its 32 current bytes equal that upload's bytes for tile N. Otherwise it resolves to
+    a composed tile when the SHA-1 of its current 32 bytes names a loaded composed tile. Otherwise: original pixels.
+  - Resolution is cached per tile slot (2048) and invalidated by any write, copy or fill into that slot and by the end
+    of the upload that owns it (an upload is named only when it ends; until then the tile draws original pixels).
+    So a reused slot, a partial rewrite or a VRAM copy never keeps a stale replacement.
+  - Nothing is read from disk while drawing: files are decoded once at start into PatternArtwork (runtime), a
+    dictionary from (ORIGIN, tile N) and from composed name to 64 indices.
+
+Where it plugs in
+  - Runtime/Video: an IPatternPixels seam with Pixel(tile, column, row); PatternTable implements it (the original
+    bytes); ReplacedPatterns implements it from the recorder's provenance, the cache and PatternArtwork, falling back to
+    PatternTable. SceneRenderer samples patterns only through this seam, still before the compositor decides between
+    sprite, planes and backdrop, so a replacement's transparency shows the right lower layer. Extraction and
+    VideoUploadRecorder keep reading the original PatternTable.
+  - Host: the PNG reader moves from tests (IndexedPngReader) into the host as the decoding half of the indexed codec,
+    next to IndexedPngWriter; tests use the host one. ResourceLoader reads resources.txt, layouts and PNGs into
+    PatternArtwork and reports "N graphics, M composed tiles loaded; K files refused".
+  - Play and --script load resources/ next to ROM_FILE when resources/resources.txt exists and print the report;
+    --original draws the ROM's own patterns only. --extract never loads (it records the originals).
+  - Speed: the long button script with the unchanged resources of a local game loaded must not run more than 20 percent
+    slower than with --original (time it, write it below). Per-pixel cost stays one cached lookup per tile row at most.
+
+Checks (fast tests, hand-assembled programs like SceneRendererTests and ResourceExtractionTests)
+  - indexed_png_reader_should_read_back_the_indices_and_palette_the_writer_wrote (4-bit and 8-bit)
+  - resource_loading_should_draw_the_same_frames_from_unchanged_extracted_graphics: run, extract, run again with the
+    files loaded: every frame's SHA-1 equal, and the replaced-tile draw count above zero (the path is really used)
+  - resource_loading_should_draw_an_edited_tile_with_the_palette_line_the_game_selects: one pattern drawn with two
+    palette lines and a palette change between frames; the edited index shows the live colour of each
+  - resource_loading_should_draw_the_original_bytes_when_the_slot_is_written_again (slot reuse, partial rewrite,
+    VRAM copy, fill)
+  - resource_loading_should_show_the_lower_layer_where_an_edited_tile_is_transparent (plane B under plane A, plane
+    under a sprite, backdrop)
+  - resource_loading_should_replace_a_composed_tile_by_its_content
+  - resource_loading_should_replace_the_tiles_of_an_assembled_sprite
+  - resource_loading_should_refuse_a_file_that_is_not_indexed_and_load_the_rest
+  - resource_loading_should_leave_video_memory_as_the_game_wrote_it (ReadVram, ReadCram, status reads unchanged)
+  - the existing tests stay green and in seconds; the project writer test compiles the new sources
+  Local only:
+  - End to end with the free example games (tests.e2e/run-examples.sh, tank-battle first): with --original the shots
+    equal tests.e2e/baseline; extract resources with the same script, then run with the unchanged resources loaded:
+    shots equal again, and the loaded/refused counts written below.
+  - Edit one graphic of tank-battle (for example swap two indices in the player's tank), run the script again: only
+    the shots where that graphic is drawn change, and they change only there. Look at them.
+  - Play speed with resources loaded, timings written below.
+  - Follow howto.change-png-resource.txt step by step once as a person would (GIMP or another indexed editor if one
+    is installed, otherwise a small script that swaps indices): every command and message it names exists and reads
+    as written. Save one PNG as RGB on purpose: it is refused with the reason, the rest loads.
+
+Steps
+  1. Move the PNG reader into the host, with its round-trip test.
+  2. IPatternPixels seam; SceneRenderer samples through it; all tests and the baseline unchanged (PatternTable only).
+  3. PatternArtwork and ResourceLoader; the unchanged-files test first (it must fail before ReplacedPatterns exists).
+  4. ReplacedPatterns with provenance, the stale rule and the cache; then the other tests one by one.
+  5. Host wiring (load next to ROM_FILE, --original, report); local gate; timings.
+  6. Walk the how-to; fix the code or the how-to until they agree. starting.point.txt gains the --original command
+     and one line on resources loaded next to the ROM.
+
+Done when
+  The checks pass, the example games draw the baseline shots with their unchanged resources loaded and with
+  --original, an edited tank-battle graphic shows on screen where and only where the game draws it, and the
+  timings are written below.
+
+Not in this task
+  - True colour or RGBA artwork, larger tiles (2x, 4x), replacement palette files, resources/names.txt.
+  - Step C (VDP as a thin decoder of port writes) and step D (generated code calling the video API).
+  - Sound resources.
+
+Start
+  Read starting.point.txt, AGENTS.md, texts.docs/howto.change-png-resource.txt, then
+  resources.history/task.graphics-extraction.txt and task.scene-renderer.txt (what exists), section 9 to 12 of
+  resources.history/recommendation.vdp-transformation.txt (resources, palettes, transparency, codec), and the code:
+  src/GenesisRecompiler.Runtime/Video/SceneRenderer.cs, VideoUploadRecorder.cs, PatternTable.cs,
+  src/GenesisRecompiler.Host/ResourceExtractor.cs, IndexedPngWriter.cs, GameHost.cs, and
+  tests/GenesisRecompiler.Tests/SceneRendererTests.cs, ResourceExtractionTests.cs, IndexedPngReader.cs.
+  Run `dotnet test tests/GenesisRecompiler.Tests` (72 green, about 10 s) and
+  `tests.e2e/run-examples.sh /tmp/e2e` ("shots equal" for every example game with a baseline) before the first
+  change.
+  Games: only the free homebrew ROMs of ../recompiler-genesis-examples/resources.roms. No commercial game in any
+  check. Do not run, read or write anything in ../uncharted-waters-nh2-as-csharp (it gets its own task later).
+  Note: run-examples.sh runs the generated projects from their output folder with the ROM in resources.roms/, so
+  resources are loaded from resources/ next to that ROM: extract into a copy of the ROM's folder under the output
+  folder, never into resources.roms/, and give run-examples.sh an --original pass for the baseline.
+
+PROGRESS
+  (none)

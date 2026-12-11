@@ -53,12 +53,16 @@ Layout
   reference/GenesisRecompiler.Reference/   68000 interpreter, the judge; only tests use it
   tests/GenesisRecompiler.Tests/           all tests; Vectors/ holds the vector reader and helpers
   fixtures/m68000/                         2540 sampled vectors and their provenance
+  tests.e2e/                               end-to-end checks on the free example games: run-examples.sh, the
+                                           button script, baseline/GAME.sha1 of the shots
   texts.docs/                              how-tos, one subject each, .txt only; the plan in howto.roadmap.txt
   current.task.txt                         the task in front of us: scope, checks, progress
-  resources.history/                       finished task files
+  resources.history/                       finished task files (and a planned one, marked STATUS: planned)
 
 Run
   dotnet test tests/GenesisRecompiler.Tests        must stay in seconds
+  tests.e2e/run-examples.sh OUT [--record] [GAME...]   recompile, build and run the free example games windowless,
+                                                       shots compared with tests.e2e/baseline (local, minutes)
   dotnet run --project src/GenesisRecompiler.Cli -- GAME.bin OUT      then: dotnet run -c Release --project OUT -- GAME.bin
   dotnet OUT/bin/Release/net10.0/NAME.dll --script SCRIPT SHOTS GAME.bin   windowless, PNG shots (wait/press/shot),
                                                                          prints the video port counts
@@ -68,14 +72,13 @@ Run
   a self-contained build with SDL2.dll, play.bat and rom.bin to a folder or an ssh target set in
   command.release.settings (target_host, target_folder; both gitignored there).
 
-Local games (never in the repository)
-  Earthworm Jim: generated project at ../earthworm-jim-as-csharp (rom.bin there), released to the games
-  machine D:/buff.game/earthworm-jim-as-csharp.
-  Uncharted Waters II: ../uncharted-waters-nh2-as-csharp/uwnh2.bin.
+Games in checks
+  Only free homebrew ROMs (the examples below). No commercial game, ROM or notes about one in this repository.
 
 Examples (a separate repository)
   ../recompiler-genesis-examples: free homebrew ROMs in resources.roms/, and the generated C# project of each game once it
-  plays (roadmap step 9). Free to redistribute, so a test may copy one ROM into fixtures/.
+  plays (roadmap step 9). Free to redistribute, so a test may copy one ROM into fixtures/. tests.e2e reads them
+  from there.
 
 Where it came from
   Copied from ../uncharted-waters-nh-snes-to-cs-by-unit-tests (branch fast-lane): the reference interpreter

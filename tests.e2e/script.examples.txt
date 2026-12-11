@@ -1,0 +1,16 @@
+wait 180
+shot boot
+press start 8 120
+shot start
+press start 8 120
+shot game
+press right 30 10
+press up 30 10
+press a 8 30
+shot moved
+press left 30 10
+press down 30 10
+press b 8 30
+press c 8 30
+shot later
+wait 300

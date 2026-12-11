@@ -57,9 +57,8 @@ Checks (fast tests)
   - resource_extraction_should_never_overwrite_an_existing_file
   - the existing tests stay green and in seconds; project_writer test compiles the new sources
   Local only:
-  - Earthworm Jim: extract with the long button script; the shots of the same run stay equal to the baseline;
-    open some PNGs and look; write the coverage below.
-  - Uncharted Waters II: the same.
+  - Uncharted Waters II: extract with the long button script; the shots of the same run stay equal to the
+    baseline; open some PNGs and look; write the coverage below.
   - Play speed with F12 extraction wired in is not slower to the eye; script run time before and after written below.
 
 Done when
@@ -87,15 +86,12 @@ PROGRESS
   - It also writes many tiles word by word, one address command per word, so no upload owns them: composed tiles.
   - It clears VRAM with fills that are still running at frame end and builds solid tiles by VRAM copy of one word:
     counted as filled.
-  - Both games fade in from black, so "first palette wins" gave black PNGs: best palette kept instead.
-  - Sprite tiles are stored column by column, so a plain 16-per-row grid scrambled Jim: placement by first screen
-    position.
-  Local runs (button script of 4381 frames, extract mode; the 61 shots of each run equal the baseline SHA-1s):
-    Earthworm Jim: 686 graphics (680 DMA from ROM, named rom-SOURCE-LENGTH, mostly Jim's animation frames, now
-      assembled), 1 composed sheet with 2 tiles, 6 palettes; 266 filled tile draws. 11.3 s against 9.5 s for
-      --script (recording costs about 15 percent; play runs at 60 frames per second either way).
+  - The game fades in from black, so "first palette wins" gave black PNGs: best palette kept instead.
+  - Sprite tiles are stored column by column, so a plain 16-per-row grid scrambles sprites: placement by first
+    screen position.
+  Local run (button script of 4381 frames, extract mode; the 61 shots equal the baseline SHA-1s; recording costs
+  about 15 to 25 percent, play runs at 60 frames per second either way):
     Uncharted Waters II: 19 graphics, 1672 composed tiles in 15 sheets (the intro ship and the title sun come out
       as whole pictures), 18 palettes; 3308 filled tile draws. 9.1 s against 7.2 s.
-  Extracted into ../earthworm-jim-as-csharp/resources (gitignored there). F12 in the window was built but not pressed
-  by a person yet. Big multi-screen uploads (Earthworm Jim's boot upload of 806 tiles) are only partly placed: the
-  tiles not drawn in their first frame follow in upload order.
+  F12 in the window was built but not pressed by a person yet. Big multi-screen uploads are only partly placed:
+  the tiles not drawn in their first frame follow in upload order.

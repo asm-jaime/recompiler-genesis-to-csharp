@@ -10,3 +10,11 @@ HOW TO WRITE TESTS
 - Equality with emulation is proven by running both: recompiled C# on RecompiledMachine and the same bytes on the
   reference interpreter (reference/), comparing registers and memory.
 - Never weaken, delete, rename or skip a passing test without the user's approval.
+
+End to end (tests.e2e/, local, not part of dotnet test)
+- tests.e2e/run-examples.sh OUT [--record] [GAME...] recompiles the free example ROMs of
+  ../recompiler-genesis-examples/resources.roms, builds each project, runs tests.e2e/script.examples.txt windowless
+  and compares the PNG SHA-1s of the shots with tests.e2e/baseline/GAME.sha1.
+- Only free homebrew games. A commercial game never appears in a test, a check, a baseline or a note.
+- Record a baseline (--record) only after looking at the shots; a changed baseline is a changed fact, say why in
+  the commit.

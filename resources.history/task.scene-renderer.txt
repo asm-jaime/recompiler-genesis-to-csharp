@@ -11,7 +11,7 @@ Why
     D. the generated C# calls the API directly where proven equal (with roadmap step 10, readable code).
   Today GenesisRenderer (src/GenesisRecompiler.Runtime/Hardware/GenesisRenderer.cs) draws from the raw arrays of
   VideoMemory (Vram, Cram, Vsram, SpriteCache) and raw register bytes. After this task the only renderer reads the
-  scene through the views, so the views are proven complete and correct by every pixel of every test and both games.
+  scene through the views, so the views are proven complete and correct by every pixel of every test and the local game.
   Graphics extraction (resources.history/task.graphics-extraction.txt) already finds what is drawn through the
   views; loading PNGs back comes after this task, on top of SceneRenderer.
 
@@ -58,10 +58,9 @@ Proof of equality (the comparison gate)
      - a horizontal interrupt that changes scroll and a palette colour mid-frame;
      - 256-pixel and 320-pixel width, and the width change between frames.
      The three GenesisConsoleTests, the extraction tests and the project writer test stay green.
-  3. Local: artifacts/baseline/run-shots.sh OUT (gitignored folder in this repository) regenerates Earthworm Jim and
-     Uncharted Waters II, runs the short and long button scripts (artifacts/baseline/script.*.txt) and compares the
-     PNG SHA-1s with the baseline recorded before the VDP refactor (all four equal at the start of this task). Run
-     both games also with --compare-renderers over the long script: zero differing lines. Write timings below.
+  3. Local: a run-shots script (outside the repository) regenerates Uncharted Waters II, runs the short and long
+     button scripts and compares the PNG SHA-1s with the baseline recorded before the VDP refactor. Run it also
+     with --compare-renderers over the long script: zero differing lines. Write timings below.
 
 Steps
   1. Write scene_renderer_should_draw_the_same_lines_as_genesis_renderer for the backdrop program and see it fail
@@ -69,7 +68,7 @@ Steps
      logic, translated onto the views; run all tests after each move.
   2. Add the program tests above one by one; each new difference is fixed in SceneRenderer (or in a view), never by
      changing GenesisRenderer.
-  3. Local gate: both games, both scripts, comparing mode, zero differences; shots equal the baseline.
+  3. Local gate: both scripts, comparing mode, zero differences; shots equal the baseline.
   4. Switch: GenesisConsole.Renderer becomes the SceneRenderer. Run everything again.
   5. Delete GenesisRenderer and the comparing mode's dependency on it (keep the comparing tests by turning them into
      pixel assertions, or ask the user before removing any passing test). VideoMemory may then drop public
@@ -77,7 +76,7 @@ Steps
 
 Done when
   GenesisRenderer is gone, console.Renderer is SceneRenderer, SceneRenderer reads only the views and the clock,
-  all tests pass in seconds, both local games give the baseline shots, and the timings are written below.
+  all tests pass in seconds, the local game gives the baseline shots, and the timings are written below.
 
 Not in this task
   - Loading PNGs back or any replaced pixels (next task, on top of SceneRenderer).
@@ -87,8 +86,7 @@ Not in this task
 
 Start
   Read starting.point.txt, AGENTS.md, then GenesisRenderer.cs and the views in src/GenesisRecompiler.Runtime/Video/.
-  Run `artifacts/baseline/run-shots.sh /tmp/scene-renderer-check` once to see the four "shots equal" lines.
-  Local games: ../earthworm-jim-as-csharp (rom.bin there) and ../uncharted-waters-nh2-as-csharp/uwnh2.bin.
+  Run the local run-shots script once to see the "shots equal" lines.
 
 PROGRESS
   Done. Step 5: GenesisRenderer, ComparingRenderer, ILineRenderer, console.CompareRenderers() and the host
@@ -96,13 +94,12 @@ PROGRESS
     pinned the SHA-1 of all frames it drew while both renderers agreed line by line, so the proof stays without the
     old renderer. SceneRenderer.RenderFrame (unused) dropped. VideoMemory.Vram, Cram, Vsram and SpriteCache are now
     internal: only the views and VideoUploadRecorder read them; three test lines use ReadVram instead.
-    Suite 72 tests green, about 10 s. run-shots on the final code: four "shots equal" (ewj long 8.52 s, uw2 long
-    6.36 s, four scripts in parallel); --extract on ewj short still writes 767 graphics.
+    Suite 72 tests green, about 10 s. run-shots on the final code: "shots equal" (uw2 long 6.36 s).
   Step 1 done: ILineRenderer, SceneRenderer (reads only VideoScene and VideoClock), ComparingRenderer
     (console.CompareRenderers(), host --compare-renderers), VerticalScrollTable.WideModeLeftColumn with its test,
     backdrop-only comparing test green.
-  Early local gate (before the program tests): both games, short and long scripts with --compare-renderers, zero
-    differing lines (ewj long 981684 lines, uw2 long 1010700 lines); shots equal the baseline.
+  Early local gate (before the program tests): short and long scripts with --compare-renderers, zero differing
+    lines (uw2 long 1010700 lines); shots equal the baseline.
   Step 2 done: 16 SceneRendererTests (comparing mode plus direct pixel or shifted-picture assertions) cover every
     program listed above, plus the sprite limits when the display is switched on in blanking and the x = 0 mask carried
     after a pixel-limit overflow. VideoPortProgram gained DataFromRom, Wait, Repeat, interrupt handlers. No difference
@@ -110,9 +107,6 @@ PROGRESS
     each fail at least one test. Suite 72 tests, about 11 s.
   Step 3 done: the early local gate ran on the SceneRenderer of step 1, unchanged by step 2.
   Step 4 done: console.Renderer is SceneRenderer; CompareRenderers() adds GenesisRenderer as the reference. Suite green,
-    run-shots: four "shots equal"; --compare-renderers over the long script: ewj 981684 and uw2 1010700 equal lines.
+    run-shots: "shots equal"; --compare-renderers over the long script: uw2 1010700 equal lines.
   Timings, long script, one game at a time, two runs each:
-    ewj: GenesisRenderer 9.60 s / 9.72 s, SceneRenderer 8.50 s / 8.42 s (12 percent faster)
     uw2: GenesisRenderer 7.33 s / 7.32 s, SceneRenderer 6.35 s / 6.39 s (13 percent faster)
-  Early timing, ewj long script, sequential, one game alone: GenesisRenderer 9.60 s / 9.72 s, SceneRenderer alone
-    8.35 s / 8.46 s (patched copy of the generated project), shots equal.

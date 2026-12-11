@@ -5,8 +5,8 @@ Why
   Discovery, the routine writer and return fallback turn a ROM into C# that compiles. To play, that C# needs the
   console around it (picture, sound, Z80, pads, SRAM, interrupts, frame timing) and a window. Those parts exist in
   ../uncharted-waters-nh2-as-csharp, proven there. They are copied into this project, everything about Uncharted
-  Waters removed, so this project depends on nothing else and can make any game: Earthworm Jim, Uncharted Waters II
-  or any other Genesis ROM. The old project is a source to copy from, never a reference.
+  Waters removed, so this project depends on nothing else and can make any game: Uncharted Waters II or any
+  other Genesis ROM. The old project is a source to copy from, never a reference.
 
 Scope
   1. Hardware, copied into src/GenesisRecompiler.Runtime/Hardware/ (namespace GenesisRecompiler.Runtime.Hardware):
@@ -31,11 +31,11 @@ Checks (fast tests; hand-assembled programs, no ROM in the repository)
   - genesis_console_should_draw_the_backdrop_colour_a_program_writes_to_cram
   - genesis_console_should_run_the_vertical_interrupt_routine_once_per_frame
   - project_writer_should_write_a_project_whose_sources_compile
-  - Local only, not a test: Earthworm Jim recompiled by the command line, run windowless for some frames, writes a
-    PNG of its title or first screen; then played in the window by the user. Uncharted Waters II the same.
+  - Local only, not a test: Uncharted Waters II recompiled by the command line, run windowless for some frames,
+    writes a PNG of its title or first screen; then played in the window by the user.
 
 Done when
-  The checks pass, the suite stays in seconds, Earthworm Jim shows its screens through the generated project, and
+  The checks pass, the suite stays in seconds, the local game shows its screens through the generated project, and
   the results are written below.
 
 PROGRESS
@@ -53,23 +53,16 @@ PROGRESS
     calls the ROM routine for the RAM address while machine.HoldsCopy finds the RAM bytes still equal to the ROM
     bytes; otherwise it refuses as before. Checks: discovery_should_take_a_routine_copied_into_ram_as_an_entry,
     recompiled_routines_should_equal_the_reference_when_a_routine_copied_into_ram_is_called.
-  - Local, Earthworm Jim (E): 993 routines; generated in 0.6 s, release build in 3 s; a windowless button script
-    shows SEGA logo, legal screen, title, New Junk City card and the first level, where Jim walks, jumps and takes
-    damage from the script's buttons (1783 frames in about 3 s).
   - Local, Uncharted Waters II: 2720 routines; release build in 15 s; intro (SEGA, KOEI, ship, title), Start opens
     New Game / Continue, C reaches character select. Before the RAM copy fix it stopped at frame 13 on a call to
     0xFFF000 (10 bytes copied from 0x35E).
   - Generated projects also get command.play.sh, command.play.ps1 and command.release.sh (self-contained publish,
     SDL2.dll, play.bat, rom.bin; target from command.release.settings). Check:
     project_writer_should_write_play_and_release_commands_for_the_game.
-  - Earthworm Jim generated to ../earthworm-jim-as-csharp and released (win-x64) to the games machine at
-    D:/buff.game/earthworm-jim-as-csharp; the button script there reaches the first level.
   - Sound: the YM2612 copied from UW refused what UW never used, and GenesisAudio masked those writes away, so
-    Earthworm Jim played without its DAC (164k sample writes in 2400 frames: drums and voices) and without LFO
-    (AM and PM). Added the DAC on channel 6 and the LFO (Genesis Plus GX timing and PM table). Checks:
+    games played without the DAC (drums and voices) and without LFO (AM and PM). Added the DAC on channel 6 and the LFO (Genesis Plus GX timing and PM table). Checks:
     fm_synthesizer_should_play_dac_samples_on_channel_six_when_the_dac_is_enabled,
     fm_synthesizer_should_lower_the_lfo_amplitude_one_step_every_108_samples_at_the_slowest_rate,
     fm_synthesizer_should_raise_the_pitch_in_the_first_quarter_of_the_lfo_when_phase_modulation_is_set.
-    Earthworm Jim, 2400 frames: masked writes 129 to 0, output RMS 946 to 1752. Still masked: SSG-EG, channel 3
-    special and CSM modes (Earthworm Jim does not use them).
+    Still masked: SSG-EG, channel 3 special and CSM modes.
   - Left: the user plays both in the window; scope 5 when a game reaches TRAP, BCD or MOVEP.
