@@ -1,0 +1,722 @@
+RECOMMENDATIONS: UNIVERSAL VDP TRANSFORMATION
+============================================
+
+Project: Recompilator / recompiler-genesis-to-csharp
+Prepared: 2026-12-11
+Reviewed revision: 450f0ca26380784f3a2c913c3e5b04717a1f8fb3
+Repository: https://github.com/asm-jaime/recompiler-genesis-to-csharp
+Status: implementation recommendations; no implementation or game validation
+is claimed by this document.
+
+PURPOSE
+
+Turn video operations into understandable, generic C# concepts: patterns,
+palettes, sprite entries, background cells, scrolling, and display settings.
+Use one shared implementation across Genesis games and retain SDL2.
+
+A name such as Sprites[5].X or Palettes[1].Colors[6] is sufficient. We do not
+need to know whether sprite 5 is a ship, a player, or a menu cursor.
+
+The recommendations distinguish three achievements:
+  1. Give existing video state readable, typed names.
+  2. Render that state with our own C# graphics code and replaceable resources.
+  3. Where proven equivalent, express generated game code with named video
+     operations instead of low-level port-access sequences.
+
+These achievements can be implemented separately. Generic naming does not
+require a game-specific database. Universal architecture does not imply that
+the current implementation already supports every hardware feature.
+
+
+1. PRIMARY DECISIONS
+
+Use one generic VDP compatibility adapter, one authoritative video-memory
+model, one set of typed views, and one C# scene renderer.
+
+Keep SDL2 through the existing P/Invoke host. SkiaSharp is unnecessary for
+this design. SceneRenderer will own composition; SDL2 will show its output.
+A PNG codec is a separate resource-file concern, not a reason to introduce
+another rendering framework.
+
+Keep address calculations meaningful to the recompiled game. Expose their
+results as typed video data. Avoid permanently assigning one interpretation
+to a numeric address: its role depends on the current register settings and
+how it is used.
+
+Keep the initial runtime refactor separate from changes to generated C#.
+Then improve the generated code conservatively, with equivalence checks.
+
+Begin with the existing renderer's supported behavior. Add missing hardware
+features to the shared implementation when needed; avoid title-name branches
+for deciding how ordinary VDP operations work.
+
+The current task's separation into ports, clock, memory, registers, and typed
+views is the right starting point. The refinements below complete that
+separation and make the later transformation precise. [R1, R2]
+
+
+2. WHAT IS UNIVERSAL, AND WHAT A NAME MEANS
+
+Universal hardware concepts:
+  Pattern data and pattern indices.
+  Palette banks, palette indices, and color values.
+  Plane A, plane B, and window cells.
+  Sprite-table entries, links, positions, dimensions, and attributes.
+  Horizontal and vertical scrolling.
+  Display settings, device reads, transfers, interrupts, and timing.
+
+Optional game-specific concepts:
+  Ship, player, town, enemy, portrait, walking animation, or inventory icon.
+
+A generic video API handles the first list without discovering the second.
+Use names such as SpriteTable.Entry(slot), PatternTable.Pixel(tile, x, y),
+PaletteTable.Rgb(bank, index), and PlaneA.Cell(column, row).
+
+A sprite slot is a hardware slot, not a persistent game entity. A pattern
+index is a current video-memory location, not a permanent asset identity.
+
+The VDP accepts register and memory operations and performs display work
+from the resulting state. A finite interface does not make every write a
+complete drawing command. DMA, shared patterns, and table-based placement
+make the effects state-dependent. [H1]
+
+
+3. CURRENT CODE: START FROM WHAT ALREADY EXISTS
+
+The reviewed repository already contains:
+  GenesisVdp: control/data protocol, video storage, transfers, and timing.
+  GenesisRenderer: pattern sampling and scanline composition.
+  GenesisConsole: event scheduling, interrupts, and renderer calls.
+  GenesisBus: CPU device access and DMA interactions.
+  GameWindow: RGB24 SDL2 texture upload and presentation.
+  GameHost: frame collection, currently using a 320 x 224 output canvas.
+  PngWriter: RGB screenshot output. [R3-R7]
+
+The main structural problem is coupling: the renderer reads VDP arrays and
+clock fields, while the console also changes VDP state directly. Extract
+those responsibilities before introducing replacement artwork.
+
+The existing renderer supplies a regression reference. Matching it proves
+that a transformation retains its behavior, including existing limitations.
+It is not independent evidence of complete Genesis hardware accuracy.
+
+The CLI embeds Runtime and Host source trees into generated projects.
+New runtime and host files must still be included, and the generated-project
+compilation test must continue to pass. [R8]
+
+
+4. ADDRESS HANDLING: KEEP THE MEANING, GIVE IT A NAME
+
+There are different address domains. Preserve that distinction in code:
+
+  CPU address: the location the recompiled program reads or writes.
+  VDP destination: an internal video-memory address selected through ports.
+  Resource identity: a key used to find artwork for rendering.
+
+Do not substitute one of these domains for another.
+
+CONCRETE EXAMPLE
+
+Suppose the current sprite-table base is 0xD000. An entry occupies eight
+bytes, and the horizontal-position word is at offset six. For entry 5:
+
+  0xD000 + 5 * 8 + 6 = 0xD02E
+
+The game selects internal VRAM address 0xD02E through the control protocol,
+then sends a word through the data port. This is not a CPU write directly
+to address 0xD02E.
+
+Our adapter writes those bytes to video memory. SpriteTable.Entry(5) reads
+the horizontal-position field through the current table base. It can expose
+a property named RawX and a derived screen-coordinate property.
+
+No knowledge of the game's object names is involved. This layout and the
+current base register determine the interpretation. The existing renderer
+already uses this address calculation. [R3, R4]
+
+The same mechanism works if the game constructs a whole sprite table in
+ordinary RAM and transfers it with DMA. We need to observe the resulting
+video state; we do not have to name every RAM calculation that produced it.
+
+If the table base changes, views follow the new base. Preserve the sprite
+cache's actual behavior when doing so; changing the base must not silently
+rebuild cached fields from unrelated VRAM contents.
+
+If a region is also used by a background table or pattern, both views refer
+to the same bytes. An update may have more than one interpretation. Do not
+route it exclusively into an independent Sprite object and discard the
+original memory write.
+
+
+5. COMPONENTS AND OWNERSHIP
+
+Use src/GenesisRecompiler.Runtime/Video/ for the extracted runtime types.
+Keep one type per file and follow the repository's existing coding rules.
+
+A. IVideoPorts and GenesisVdp
+
+The CPU-facing contract retains:
+  WriteControl(value)
+  WriteData(value)
+  ReadData()
+  ReadStatus(readDelay)
+  ReadCounter()
+
+The adapter owns protocol state: command/address latches, pending control
+words, access modes, automatic increments, FIFO behavior, and DMA control.
+
+Device reads must retain their side effects. A read that clears a latch or
+status flag must not become a side-effect-free property getter.
+
+Use named methods for blanking and interrupt changes instead of direct
+external writes to status bits.
+
+B. VideoClock and explicit timing access
+
+Give the scheduler, bus, audio, VDP, and renderer the clock access they need.
+Preserve existing update order and clock values during extraction.
+
+Clock data alone does not describe pending device work. Expose DMA progress,
+wait deadlines, and interrupt state through named device/scheduler methods
+or a separate small timing interface.
+
+Do not force CPU-facing IVideoPorts to become a container for every console
+operation. It can coexist with an internal timing interface.
+
+C. VideoMemory and VideoRegisters
+
+VideoMemory owns one authoritative VRAM store, the existing palette and
+scroll stores, the register file, and the required sprite cache.
+
+VideoRegisters decodes register fields into named properties. Preserve the
+existing masks and internal palette representation in the first refactor.
+
+Every decoded mutation goes through VideoMemory, including ordinary data
+writes, DMA transfer, fill, and copy. Audit all paths, including unusual
+mode branches that currently write arrays directly.
+
+Keep hardware-port values and internal packed palette values clearly named;
+do not accidentally apply the packing conversion twice.
+
+D. VideoScene and typed views
+
+Expose read-only views for:
+  PaletteTable, PatternTable.
+  NameTable for plane A, plane B, and window.
+  SpriteTable.
+  HorizontalScrollTable and VerticalScrollTable.
+
+CellAttribute and SpriteEntry should be value types or similarly inexpensive
+records. Resolve table bases from current registers when observed.
+
+Read sprite fields from the same sources as today: some fields are cached
+and others are read from VRAM. A clean-looking all-VRAM implementation would
+change the behavior.
+
+E. SceneRenderer
+
+The renderer consumes typed views, the necessary clock information, and
+ordered display-change notifications. It owns visual composition.
+
+The current renderer also uses RegisterWriting, RegisterWritten, and
+ColorWriting callbacks. Preserve the distinction between before-write and
+after-write notifications. Merely replacing the array dependency with
+VideoMemory and VideoRegisters is insufficient. [R3-R5]
+
+F. ResourceResolver and image-codec boundary
+
+ResourceResolver selects original or replacement graphics from current
+pattern contents and identity metadata. It supplies pixels to SceneRenderer.
+
+An image codec converts files to indexed or RGBA images. Keep filesystem
+access and decoding outside the pixel loop.
+
+
+6. DEFINE TWO API LEVELS, WITH DIFFERENT CONTRACTS
+
+Level 1: named protocol operations and internal storage operations.
+
+CPU-facing protocol operations:
+  WriteControl, WriteData, ReadStatus.
+
+These retain the existing device protocol and accept accesses whose
+destinations are calculated dynamically.
+
+Internal decoded-memory operations:
+  WriteVramByte, WritePackedPaletteWord, WriteVerticalScrollWord.
+  SetRegisterValue, CopyVideoBytes, FillVideoBytes.
+
+These apply already-decoded effects. By themselves they do not reproduce
+port latches, FIFO behavior, bus timing, or CPU instruction side effects.
+Do not emit them as direct substitutes for game port accesses merely because
+their final stored values match. The protocol adapter calls them at the
+appropriate points while retaining its own behavior.
+
+Level 2: typed video operations and views.
+
+Illustrative names:
+  SetSpritePosition(slot, horizontal, vertical)
+  SetSpritePattern(slot, pattern)
+  SetSpritePalette(slot, paletteBank)
+  SetPlaneCell(plane, column, row, cell)
+  SetPaletteColor(bank, index, color)
+  SetHorizontalScroll(plane, line, value)
+  SetVerticalScroll(plane, column, value)
+  UploadPatterns(firstPattern, source)
+
+These names describe graphics roles rather than game content. Their exact
+signatures should distinguish encoded values from screen coordinates,
+packed hardware colors from display colors, and byte lengths from tile
+counts.
+
+A typed mutation must update the authoritative state through the normal
+mutation path. It must not create a second independent sprite/map store.
+Derived rendering caches may exist, with explicit invalidation.
+
+Read-only typed views can be introduced immediately. Typed setters are a
+later API choice: calling a setter directly is not automatically equivalent
+to executing an arbitrary sequence of CPU instructions and VDP port writes.
+
+For a whole-plane scroll convenience method, define the scroll mode it
+requires or updates. A bare SetScroll must not silently ignore per-line or
+per-column behavior.
+
+First implement what the existing renderer uses. Avoid inventing a large
+graphics framework before the equivalent typed renderer works.
+
+
+7. HOW A GENERIC WRITE IS HANDLED
+
+Use this sequence:
+
+  1. Execute the original CPU access with its original width and ordering.
+  2. Decode the VDP port protocol and selected memory domain/address.
+  3. Run existing before-write notifications at their original points,
+     while observers can still see the old storage values.
+  4. Apply the mutation to authoritative storage and update required device
+     caches, preserving their existing relative order. Invalidate affected
+     rendering caches before any observer can sample the new state.
+  5. Run existing after-write notifications at their original points.
+  6. At the relevant render event, interpret the current state through the
+     typed views and produce pixels.
+
+The timing placement of each operation must match the current implementation.
+This sequence describes responsibilities, not permission to reorder events.
+
+Do not require an address-to-object dictionary for step 3. An ordinary VRAM
+write remains valid even when its eventual rendering role is unknown.
+
+For diagnostics, one address may have several labels under the current
+configuration. For example, a write can affect bytes read through both a
+name-table view and a pattern view. Labels aid understanding; they do not
+replace the memory model.
+
+Resolve rendering roles at use time. A region that held patterns last frame
+may hold a table this frame. Dynamic register changes must invalidate any
+cached interpretation that assumed the old layout.
+
+
+8. MAKING GENERATED C# READABLE WITHOUT BREAKING IT
+
+Treat this as a separate compiler transformation after the runtime seams.
+
+8.1 First improvement: symbolic port names
+
+Replace known literal CPU port addresses with named constants or typed
+operand descriptors while preserving the existing instruction operation.
+
+For example, a generated destination can use:
+
+  machine.Absolute(VideoAddresses.ControlPort)
+
+instead of:
+
+  machine.Absolute(0x00C00004)
+
+VideoAddresses is a proposed type, not an existing one. This change leaves
+the original Move operation, operand evaluation, condition-code effects,
+device access, and instruction scheduling in place.
+
+Do the same for data and counter addresses, with correct access-width and
+mirror handling. This is a useful readable improvement even before semantic
+operations are emitted.
+
+8.2 Next improvement: named wrappers with equivalent behavior
+
+A wrapper may expose a meaningful port operation while delegating to the
+same bus/device path. Its contract must specify access width, any split
+accesses, and observable side effects.
+
+Replacing machine.Move with a plain assignment is not safe merely because
+the final VRAM bytes match: CPU flags, registers, or operand side effects
+may differ.
+
+8.3 Later improvement: proven semantic lowering
+
+Generic analysis may recognize a register-setting sequence, pattern upload,
+sprite-field update, or background-cell update and emit a typed operation.
+
+For each lowering, establish:
+  The effective port/destination and relevant register assumptions.
+  Equivalent CPU registers, flags, and other instruction effects.
+  Equivalent memory writes and reads, including overlapping interpretations.
+  Equivalent command latches, address increments, FIFO/DMA behavior, and
+  subsequent observable device reads.
+  Equivalent instruction/event ordering, interrupts, and elapsed device time.
+
+A group of writes is not atomic unless its original execution was effectively
+atomic under the required observable behavior. Do not batch across an event
+that can make an intermediate state visible.
+
+If those conditions cannot be established, retain the named low-level access.
+The typed runtime and renderer still work. Unsupported lowering is not a
+failure to render the game.
+
+A generic optimizer can perform these proofs without a title-specific rule.
+Per-game annotations may help readability, but they are optional inputs.
+Removing all address-based state is a separate optimization with a stronger
+proof obligation than naming it.
+
+
+9. RESOURCES: SEPARATE SLOT, ORIGIN, AND IDENTITY
+
+The game selects pattern slots and palette indices. Resource replacement
+should follow those selections without modifying the original game state.
+
+Keep three concepts:
+  Upload record: an observed transfer and its source, destination, time,
+  transferred contents, and offsets.
+  Byte provenance: where each current video-memory byte came from.
+  Resource key: the stable graphic identity that an external file replaces.
+
+A tile may contain bytes from several uploads. Track provenance per byte or
+per range and derive a tile's origins from its current contents. A single
+origin/offset is a useful shortcut only when it is actually true.
+
+VRAM copy must propagate provenance in the same transfer order as data,
+including overlapping copies. Fill records the repeated source/value.
+Partial writes invalidate the affected pattern versions.
+
+Do not classify every uploaded block as an image. Observe whether its bytes
+are consumed as patterns, tables, or other state. Let the recompiled game's
+existing decompression produce the uploaded data.
+
+For resource lookup, use stable provenance where available plus the original
+content hash and format. Include the ROM identity in the manifest. Content
+hashes help deduplication but should not force unrelated identical tiles to
+share a replacement.
+
+A pattern slot such as 0x120 can be reused for many graphics. Do not use its
+number alone as a permanent replacement-file identity. Human-friendly aliases
+are optional and can remain in resources/names.txt.
+
+Extract only resources encountered during the run; report that coverage.
+Later runs can add more discoveries. Preserve the current task's policy of
+not overwriting existing resource files during extraction.
+
+Load decoded replacements into memory. Resolve and cache by pattern version
+and applicable resource context, not by repeatedly reading PNGs while drawing.
+
+
+10. PALETTES, TRANSPARENCY, AND THE RENDERER
+
+Start with indexed replacements. Preserve the replacement's pixel indices
+and use the palette selected by the current cell or sprite at draw time.
+This allows the game's palette changes to affect replacement graphics.
+
+An exported PNG's palette is an editing preview of an observed appearance.
+The same pattern may be drawn through another palette. Do not infer an index
+by matching its RGB value: distinct indices can have equal colors.
+
+If supporting replacement palette files, keep their effect in the renderer
+and define their interaction with subsequent game palette writes. Treat this
+as a separate feature from replacing indexed pattern artwork.
+
+Sample replacement pixels before the compositor makes its final visibility
+decision. If a replacement introduces transparency, the correct lower layer
+must be available. Substitution only after selecting the original winning
+pixel is insufficient.
+
+Preserve sprite-to-sprite ordering separately from sprite-versus-plane
+priority. Preserve window behavior, flips, scroll sampling, sprite limits
+already modeled, and shadow/highlight controls. Keep the original index or
+effect metadata where a special index has meaning beyond its displayed color.
+
+Continue rendering at the current line events. Preserve existing callbacks
+for changes that cause extra rendering work. A final-frame snapshot cannot
+reproduce all changes that happened earlier in that frame.
+
+Visual replacements must not redefine hardware-visible state. If collision
+or overflow status is modeled, calculate it from the original device behavior,
+not from the artistic alpha of a replacement.
+
+Use the existing renderer as the comparison target while moving the same
+logic to typed views. Additional accuracy work belongs in separate changes.
+
+
+11. SDL2 AND IMAGE FILES
+
+Keep the current presentation path initially:
+  SceneRenderer creates the RGB24 pixel buffer.
+  GameWindow uploads it to a reusable SDL2 texture.
+  SDL2 scales/copies that texture and presents it.
+
+This is an established SDL2 software-rendering arrangement. No SkiaSharp is
+required. Inputs may be RGBA while the completed frame remains RGB24. [S1]
+
+Keep SDL calls in the host and image composition in the runtime. Runtime
+tests and screenshot generation must remain usable without opening a window.
+
+Retain the current upload path until profiling identifies a concrete need.
+If using SDL_LockTexture later, honor the returned byte pitch and write every
+pixel in the locked region; previous texture contents are not guaranteed. [S2]
+
+The current PngWriter emits RGB screenshots and does not read PNGs. It does
+not yet supply the indexed resource export/import needed here. [R7]
+
+Add IResourceImageCodec or an equivalent small boundary that returns:
+  IndexedImage: width, height, explicit indices, palette, transparency data.
+  RgbaImage: width, height, RGBA pixels.
+
+Extend export for indexed images and add decoding. Keep screenshot output
+unchanged during the initial refactor.
+
+SDL2_image is optional and separate from SDL2. IMG_Load does not guarantee
+the returned pixel format; verify index preservation rather than assuming
+every PNG remains indexed. [S3]
+
+A managed PNG codec with explicit index access is another option. If writing
+a narrow reader, document supported color types/bit depths, handle row filters
+correctly, and either support interlace or reject it clearly. Validate palette
+indices and dimensions. ZLibStream supplies compression, not an entire PNG
+reader. This codec work needs its own editor-round-trip checks. [P1]
+
+
+12. HIGHER RESOLUTION AND TRUE COLOR COME LATER
+
+After indexed replacement works, allow 2x/4x indexed artwork with the same
+logical tile footprint. An 8 x 8 logical tile can use 32 x 32 artwork at 4x.
+Game positions and scrolling remain logical coordinates.
+
+Compose the output at the chosen larger resolution. Enlarging a completed
+native-size frame cannot restore detail that was never rendered.
+
+Pass actual output dimensions through GenesisFrame, GameHost, GameWindow,
+and screenshots. The current fixed-size frame assembly and texture allocation
+must be adapted. Prefer a stable scale chosen for the loaded resource pack.
+Recreate the SDL texture when the output dimensions change. [R6]
+
+For arbitrary RGBA art, require a declared palette-effect policy:
+  Fixed colors.
+  Explicit fade/tint mapping.
+  A palette-index mask connecting artwork to live palette effects.
+
+An RGB difference from one extracted palette cannot universally identify
+whether subsequent changes mean fading, cycling, recoloring, or animation.
+Do not make that heuristic the default correctness guarantee.
+
+Begin RGBA support with a stated alpha-composition rule. Additional artistic
+effects should be explicit resource behavior.
+
+
+13. TIMING AND MEASUREMENTS
+
+Do not remove timing as part of the interface refactor or resource work.
+
+CountingVideoPorts can count explicit status/counter accesses. It cannot,
+on its own, measure every DMA wait: the console and bus consume wait
+deadlines outside those port calls.
+
+Instrument the actual wait-consumption points as well. Record relevant
+interrupts and active-display writes, together with when they occur. [R5]
+
+Zero counter reads do not prove timing irrelevant. Interrupt-driven game
+logic, transfer stalls, changes during a frame, and sound progression can
+still depend on the schedule.
+
+Any later timing simplification needs separate evidence: comparisons of
+program-visible state, relevant device observations, and output across the
+supported scenarios. Retain an equivalent fallback for unproven cases.
+
+
+14. IMPLEMENTATION ORDER AND EXIT CONDITIONS
+
+PHASE A: EXTRACT THE CURRENT RUNTIME SEAMS
+
+Read the latest starting.point.txt, current.task.txt, AGENTS.md, and relevant
+how-to files before changing code.
+
+Capture the existing local-game baselines requested by current.task.txt.
+When local ROMs or projects are unavailable, report that validation as pending;
+do not claim that the local-game gate passed.
+
+Add the task's focused tests, then extract ports, clock, memory, registers,
+events, and typed read-only views. Preserve raw storage and rendering behavior.
+
+Exit:
+  Existing tests and new seam tests pass.
+  Generated projects include the new sources and compile.
+  Local screenshot checks match where those fixtures are available.
+  No change to generated game instructions in this phase.
+
+PHASE B: RENDER THROUGH TYPED VIEWS
+
+Move the current sampling and composition logic to SceneRenderer. Keep the
+same render events, cached sprite inputs, and before/after write semantics.
+Use original graphics only.
+
+Exit:
+  Equivalent frame buffers on synthetic cases and local scripts.
+  Equivalent relevant device/program state.
+  Remove the old renderer only after this comparison gate is satisfied.
+
+PHASE C: EXPOSE GENERIC NAMES AND DIAGNOSTICS
+
+Provide inspection of sprite entries, cells, patterns, palettes, and scroll.
+Show numeric indices and current addresses without requiring game-object names.
+
+Add an optional pixel-source view recording what contributed when a pixel was
+drawn. Reading only end-of-frame VRAM is insufficient for this diagnostic.
+
+Exit:
+  A selected visible graphic can be traced to its typed video data.
+  Dynamic table-base changes and overlapping views are explained correctly.
+
+PHASE D: IMPROVE GENERATED VIDEO EXPRESSIONS
+
+First emit symbolic port names or equivalent descriptors. Then consider
+named wrappers and proven semantic operations as separate increments.
+
+Exit:
+  Differential execution preserves CPU state, memory, device observations,
+  and timing for each supported transformation.
+  Dynamic or unproven accesses retain their original execution path.
+
+PHASE E: ORIGINS, EXTRACTION, AND INDEXED REPLACEMENTS
+
+Add upload recording, byte provenance, stable resource identity, indexed
+export/import, and rendering-time resolution.
+
+Suggested existing-plan command shape:
+  NAME --extract SCRIPT_FILE RESOURCES_FOLDER [ROM_FILE]
+
+Define it as a new command; it does not exist in the reviewed host.
+
+Exit:
+  Exported unchanged indexed resources reproduce the original picture.
+  An edited resource changes intended artwork without changing canonical
+  game/device state.
+  Partial updates, slot reuse, and copies do not select stale replacements.
+
+PHASE F: HIGHER RESOLUTION AND OPTIONAL RGBA
+
+Adapt output sizes and screenshots. Add the declared palette/alpha policies.
+
+Exit:
+  Larger images retain their detail and logical positions.
+  Palette effects behave according to the chosen resource policy.
+  Original output remains available when no replacements are selected.
+
+
+15. FOCUSED VERIFICATION CASES
+
+Use the repository's existing fast hand-assembled-program and pixel-comparison
+style. Follow its test naming and change rules. Add cases with the phase that
+needs them rather than one large speculative test suite.
+
+Important cases:
+  - Decoded data-port writes reach the selected VRAM, CRAM, or VSRAM address.
+  - A moved table base changes the typed view without copying its storage.
+  - Overlapping pattern/table interpretations observe the same changed bytes.
+  - Sprite views retain the existing cache/live-memory split.
+  - Partial writes and nontrivial auto-increment update the correct bytes.
+  - DMA transfer, fill, and overlapping copy retain data and provenance.
+  - A dynamically computed sprite-field destination is understood at runtime.
+  - Named generated accesses preserve CPU flags and device read side effects.
+  - One pattern used with different palettes retains both appearances.
+  - Unchanged indexed export/import preserves indices and frame pixels.
+  - Reused pattern slots cannot accidentally keep an old replacement.
+  - Replacement transparency exposes the appropriate lower layer.
+  - A supported mid-frame update affects the appropriate part of the picture.
+  - Generated standalone projects contain all new runtime/host sources.
+
+For real games, compare the same scripted frames and meaningful state
+observations before and after the relevant phase. A few matching screenshots
+are regression evidence for those scenarios, not universal compatibility proof.
+
+
+16. FIRST TASK TO HAND TO AN IMPLEMENTER
+
+Complete the existing VDP interface refactor with these additions:
+
+  1. Preserve a single authoritative video-memory model and the sprite cache.
+  2. Give GenesisRenderer explicit clock access and ordered change events.
+  3. Expose named internal timing operations so the console and bus no longer
+     need raw GenesisVdp fields.
+  4. Audit every mutation path into the extracted VideoMemory.
+  5. Expose read-only typed tables through console.Video.
+  6. Measure actual DMA wait consumption in addition to port reads.
+  7. Retain the same scanline schedule, current renderer logic, and SDL2 host.
+  8. Verify runtime tests, source-copying into generated projects, and the
+     available local-game baseline checks.
+
+Then implement SceneRenderer over those views. Name video concepts generically.
+Add resources after that boundary is proven.
+
+This produces a shared foundation for readable video operations and native
+graphics resources without requiring names for game objects or a new approach
+for every title.
+
+
+REFERENCES AND EVIDENCE
+
+Repository observations above refer to this reviewed revision. API names and
+phase ordering proposed in this document are recommendations, not claims that
+those APIs or capabilities already exist.
+
+Repository root at reviewed revision:
+https://github.com/asm-jaime/recompiler-genesis-to-csharp/tree/450f0ca26380784f3a2c913c3e5b04717a1f8fb3
+
+[R1] current.task.txt
+https://github.com/asm-jaime/recompiler-genesis-to-csharp/blob/450f0ca26380784f3a2c913c3e5b04717a1f8fb3/current.task.txt
+
+[R2] starting.point.txt
+https://github.com/asm-jaime/recompiler-genesis-to-csharp/blob/450f0ca26380784f3a2c913c3e5b04717a1f8fb3/starting.point.txt
+
+[R3] GenesisVdp.cs
+https://github.com/asm-jaime/recompiler-genesis-to-csharp/blob/450f0ca26380784f3a2c913c3e5b04717a1f8fb3/src/GenesisRecompiler.Runtime/Hardware/GenesisVdp.cs
+
+[R4] GenesisRenderer.cs
+https://github.com/asm-jaime/recompiler-genesis-to-csharp/blob/450f0ca26380784f3a2c913c3e5b04717a1f8fb3/src/GenesisRecompiler.Runtime/Hardware/GenesisRenderer.cs
+
+[R5] GenesisConsole.cs and GenesisBus.cs
+https://github.com/asm-jaime/recompiler-genesis-to-csharp/blob/450f0ca26380784f3a2c913c3e5b04717a1f8fb3/src/GenesisRecompiler.Runtime/Hardware/GenesisConsole.cs
+https://github.com/asm-jaime/recompiler-genesis-to-csharp/blob/450f0ca26380784f3a2c913c3e5b04717a1f8fb3/src/GenesisRecompiler.Runtime/Hardware/GenesisBus.cs
+
+[R6] GameWindow.cs, GameHost.cs, and GenesisFrame.cs
+https://github.com/asm-jaime/recompiler-genesis-to-csharp/blob/450f0ca26380784f3a2c913c3e5b04717a1f8fb3/src/GenesisRecompiler.Host/GameWindow.cs
+https://github.com/asm-jaime/recompiler-genesis-to-csharp/blob/450f0ca26380784f3a2c913c3e5b04717a1f8fb3/src/GenesisRecompiler.Host/GameHost.cs
+https://github.com/asm-jaime/recompiler-genesis-to-csharp/blob/450f0ca26380784f3a2c913c3e5b04717a1f8fb3/src/GenesisRecompiler.Host/GenesisFrame.cs
+
+[R7] PngWriter.cs
+https://github.com/asm-jaime/recompiler-genesis-to-csharp/blob/450f0ca26380784f3a2c913c3e5b04717a1f8fb3/src/GenesisRecompiler.Host/PngWriter.cs
+
+[R8] Source embedding and generated-project verification
+https://github.com/asm-jaime/recompiler-genesis-to-csharp/blob/450f0ca26380784f3a2c913c3e5b04717a1f8fb3/src/GenesisRecompiler.Cli/GenesisRecompiler.Cli.csproj
+https://github.com/asm-jaime/recompiler-genesis-to-csharp/blob/450f0ca26380784f3a2c913c3e5b04717a1f8fb3/tests/GenesisRecompiler.Tests/ProjectWriterTests.cs
+
+[H1] Sega Genesis Technical Overview, original hardware document mirrored here.
+Consult its VDP interface, memory, scrolling, sprite, and interrupt sections.
+https://www.backoldgaming.com/data/medias/files/documents/Genesis_Technical_Overview.pdf
+
+[S1] SDL2 software-rendered frame presentation
+https://wiki.libsdl.org/SDL2/MigrationGuide
+
+[S2] SDL2 streaming texture lock contract
+https://wiki.libsdl.org/SDL2/SDL_LockTexture
+
+[S3] SDL2_image loading contract and output-format caveat
+https://wiki.libsdl.org/SDL2_image/IMG_Load
+
+[P1] PNG specification: indexed images, palettes, filters, and interlacing
+https://www.w3.org/TR/png-3/
