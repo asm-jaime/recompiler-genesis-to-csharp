@@ -1,12 +1,79 @@
-CURRENT TASK: none open; waiting for the user to choose the next one
-STATUS: open choice. The last task, C# without the VDP, is done: resources.history/task.csharp-without-the-vdp.txt.
+CURRENT TASK: sound without the chips: the generated game makes sound through typed sound calls, a sound scene, a
+  C# synthesizer and SDL, and can play recorded WAV files from resources/ in place of a sound request
+STATUS: planned 2026-12-12, to start in the next thread. The user asked: "is it possible to make resources mp3/wav and
+  that will use SDL instead of that chip?" and "write what you think how we solve it to current task".
 
-Proposed next (resources.howto/howto.roadmap.txt), for the user to choose:
-  - Sound without the chips, the same way as the picture: YM2612, PSG and the Z80 running the game's own driver are
-    still emulated; roadmap step 12 (sound resources: DAC samples as WAV, music as editable register logs, the Z80
-    sound driver recompiled). The user's direction "c# without VDP. Only SDL." points here next.
-  - Readability, roadmap step 10: goto to if/while/return by control-flow analysis, names from an input file,
-    typed views of RAM.
-  - The rest of roadmap step 11: drawing edited graphics past the hardware limits in true colour.
-  - Roadmap step 4: the missing 68000 instructions (ABCD, SBCD, NBCD, MOVEP, CHK, TRAP/TRAPV, exceptions).
-Open for the user: regenerating ../earthworm-jim-as-csharp with the current generator (not touched by Claude).
+Facts measured before planning (windowless script runs, scratch copies with counters, 2026-12-12)
+  - Who writes the sound chips: all YM2612 and PSG writes come from the 68000, so from recompiled C#; the Z80 wrote
+    none in these runs.
+      tank-battle, 1011 frames: 842 YM writes (all from the 68000), 332 PSG writes (all from the 68000)
+      Earthworm Jim (local only), 2171 frames: 673120 YM writes (all from the 68000, about 310 a frame), 48 PSG
+    So the sound driver of these games is 68000 code that is already C#. There is no Z80 driver to recompile for
+    them; the "chip" left is the synthesizer (GenesisYm2612, GenesisPsg) and the port protocol in front of it.
+  - Earthworm Jim's 68000 reaches the YM through computed addresses (no 0xA04000 literal in its C#); the example
+    games use literals (42 YM sites each).
+  - Unknown yet: whether a sound request always produces the same register stream (fixed songs) or reacts to the
+    game (tempo, fades, layers). Stage 3 measures it; nothing below assumes either.
+
+Why SDL alone cannot replace the chip
+  SDL plays sample buffers: numbers for the speaker, nothing else. It has no FM synthesizer, so it cannot turn
+  "channel 1, instrument X, note C4, key on" into sound. Something must compute the samples: either beforehand (a
+  recorded WAV) or live (a synthesizer in C#). It is the picture again: SDL shows pixels, SceneRenderer computes them
+  from tiles. For sound, SDL plays samples and a sound renderer computes them from notes. Keeping a C# synthesizer is
+  not emulating a chip: no port protocol, no busy flags or timers beyond what the game reads, no Z80.
+
+What replaces the chips (same shape as the video task, resources.history/task.csharp-without-the-vdp.txt)
+  - Named sound ports and typed sound calls in the generated C#: SoundPorts constants (YM address/data per part,
+    PSG), and machine.SetFmRegister(part, register, value) / machine.WritePsg(value) where the writer proves the
+    port, like SetVideoRegister and WriteVideoData. Computed writes stay port writes that an adapter decodes.
+  - A sound scene: the FM channels (operators, algorithm, feedback, frequency, key on, panning, DAC) and the PSG
+    channels as typed state, written by the typed calls. The synthesizer renders from the scene, as SceneRenderer
+    draws from VideoScene. YM status and timers come from the frame clock (games poll them), like the video status.
+  - Sound requests as resources: the game's own sound routine (68000, now C#) is called with a sound number. Find
+    that routine per game (the routine whose calls are followed by new register streams), record each request with
+    the synthesizer to resources/sounds/NAME.wav with a sounds.txt (number, channels, loop start and end found by a
+    repeated register stream), and play the WAV through SDL when the game makes that request. A request without a
+    WAV, or one whose register stream differs from the recording (a reactive song), keeps the synthesizer.
+  - WAV only: SDL loads it itself. MP3 or OGG would need SDL_mixer or a decoder; a later choice.
+  - Not in this task: the Z80 driver of games that have one (none of ours writes the chips from the Z80), and true
+    colour graphics.
+
+Proof (unchanged rule: equal, proven by tests)
+  - Typed calls and the sound scene: recompiled code and the reference interpreter stay equal every frame, the sound
+    write log included (tests.e2e/comparator), and the synthesizer's samples equal before and after (fast tests on
+    hand-assembled programs, sample by sample).
+  - WAV playback cannot be equal bit for bit when sounds overlap or are cut. Check: one request alone, played from
+    its WAV, equals the synthesizer's samples for the same request; overlaps are listened to and written down.
+
+Stages (each committed when its checks pass)
+  1. Named sound ports and typed sound calls in the writer and runtime; counts per example game of lowered and left
+     writes; Earthworm Jim counted locally.
+  2. Sound scene and renderer: the synthesizer reads typed state; the port protocol shrinks to an adapter for
+     computed writes; YM status and timers from the frame clock. Comparator equal; samples equal.
+  3. Sound requests: find the request routine and number per game; measure whether each request's register stream
+     repeats (fixed) or changes (reactive); list them per game.
+  4. Recording and playback: --extract writes resources/sounds/*.wav and sounds.txt for fixed requests; play and
+     --script use them; how-to resources.howto/howto.change-wav-resource.txt; a replaced WAV is heard in the game.
+  5. Generated project without the chip's port protocol (project writer check); play speed.
+
+Checks (fast tests)
+  - instruction_writer_should_name_the_sound_ports_and_lower_fm_and_psg_writes
+  - recompiled_routines_should_equal_the_reference_when_sound_writes_are_lowered
+  - sound_scene_should_hold_fm_and_psg_channels_written_through_typed_calls
+  - sound_renderer_should_give_the_same_samples_as_the_synthesizer_behind_the_ports
+  - sound_requests_should_be_found_for_a_hand_assembled_sound_routine
+  - wav_resources_should_play_a_recorded_request_with_the_same_samples
+  - project_writer_should_write_a_project_without_the_sound_chip_protocol
+  Local: compare-examples.sh every game interpreter-equal; run-examples.sh shots; Earthworm Jim played by the user.
+
+Open questions for the user
+  - Earthworm Jim's header lists Europe only, so it runs as PAL at 50 frames a second; an emulator set to USA runs it
+    at 60, about 20 percent faster. Add a setting that forces NTSC (60 Hz) per game? Not part of this task until the
+    user says so.
+
+PROGRESS
+  - Planned. ../earthworm-jim-as-csharp was regenerated without the VDP on the user's request (old sources in
+    ../earthworm-jim-backup-before-no-vdp); the user played it: "seems ok", feels slower (see the PAL question).
+  - Next in the next thread: read the sound write paths (src/GenesisRecompiler.Runtime/Hardware/GenesisBus.cs, the
+    68000 writes near 0xA04000 and 0xC00011, the Z80 writes near IZ80Bus.WriteMemory; GenesisYm2612, GenesisPsg)
+    and start stage 1 with instruction_writer_should_name_the_sound_ports_and_lower_fm_and_psg_writes.
