@@ -1,195 +1,61 @@
-CURRENT TASK: the picture without raw VDP work: edited PNGs drawn in place of the ROM's patterns (stage 1), then the
-  generated C# names its video ports (stage 2) and its video register and address commands (stage 3)
-STATUS: open, stages 1 to 3 done; only the regeneration of the user's local game is left (task.examples-play is done: the six free example games play). The user asked
-  (2026-12-11) for everything needed to get rid of the VDP in one session: stages 1 to 3 below, in order, each
-  committed when its checks pass. Stage 1 is the loading task as planned; stages 2 and 3 follow it.
+CURRENT TASK: C# without the VDP: the generated game draws through a typed video scene and SDL only; GenesisVdp (port
+  protocol, command latch, FIFO, DMA cycle timing, beam counter) is gone from the generated project
+STATUS: open, not started. The user asked (2026-12-12): "c# without VDP. Only SDL." The previous task
+  (resources.history/task.png-loading-and-named-video.txt) named ports and commands but left GenesisVdp running
+  every game; this task removes it.
 
 Why
-  Roadmap step 11, picture from resources. Extraction already writes every drawn upload as an indexed PNG
-  (resources.history/task.graphics-extraction.txt), and SceneRenderer draws only through the video views
-  (resources.history/task.scene-renderer.txt). This task closes the loop: a person edits graphics/ORIGIN.png, starts
-  the game, and sees the edited tiles wherever the game draws those patterns. The game itself does not change: VRAM,
-  CRAM, registers and every value the 68000 or Z80 can read stay the original bytes; only the pixels SceneRenderer
-  samples change. Unchanged files must give exactly the original picture.
-  The edit is not free painting: resources.howto/howto.change-png-resource.txt tells a person what they may change (indices
-  in an indexed PNG, same size, same layout, same name) and what the game does with it. That how-to is the contract
-  of this task: the code does what it says, and where the code has to differ, the how-to changes in the same commit.
+  starting.point.txt: "No emulator runs the game; the C# is the game." Roadmap step 11: the VDP shrinks to a port
+  adapter and a video scene is drawn instead of raw VRAM. Today every port access still goes through GenesisVdp, an
+  emulation of the chip. After this task the generated C# calls typed video operations, the runtime keeps a typed
+  scene that SceneRenderer draws and SDL shows, and nothing models the chip's internals.
 
-What a replacement is (indexed only)
-  - A replaced pattern is 8 x 8 pixel indices 0 to 15 taken from an edited PNG. Index 0 is transparent, as in a
-    pattern. Pixels are drawn with the palette line the cell or sprite selects at draw time, so fades, palette cycling
-    and one pattern drawn with two palette lines keep working. The PNG's own palette is only an editing preview and is
-    never read as colours; an index is never guessed from an RGB value.
-  - Graphics: graphics/ORIGIN.png with ORIGIN.layout.txt ("tile N x X y Y"); without a layout file, tile N sits at
-    (N % 16 * 8, N / 16 * 8), as the extractor writes it. resources.txt gives each graphic's tile count.
-  - Composed tiles: graphics/composed-XXXXXXXX.png and its layout ("tile-XXXXXXXX x X y Y"); a composed tile is keyed
-    by the SHA-1 of its 32 original bytes, so it replaces any VRAM tile with exactly those bytes.
-  - A file that is not 4-bit or 8-bit indexed, is interlaced, has an index above 15 in a used tile, or is smaller than
-    its layout, is refused with one line naming the file and the reason, ending with
-    "see resources.howto/howto.change-png-resource.txt"; the other files still load.
+What replaces the VDP
+  - VideoScene becomes the one writable store: patterns, plane and window cells, sprite table, palettes, vertical
+    scroll, horizontal scroll table and the display settings now in VideoRegisters. Typed operations change it:
+    SetRegister, WritePatterns / WriteWords (VRAM, CRAM or VSRAM at an address with an increment), Fill, Copy,
+    DmaFromMemory(source, target, address, length, increment). The bytes stay the backing store (games lay out and
+    overlap their own tables and read them back); the typed views keep reading them.
+  - The writer lowers what it can prove at recompile time: an immediate register write (stage 3 of the previous
+    task), an address command followed by data writes in the same straight run or loop, a DMA set-up (length,
+    source, kind registers, start) into one typed call. Each lowering does the same CPU work (registers, flags,
+    memory) as the instructions it replaces.
+  - VideoPortAdapter takes the port accesses that stay computed (a command in a data register, a pointer loaded
+    elsewhere): it decodes the words into the same typed operations. No FIFO, no slot timing, no command latch
+    beyond the two-word address command, no DMA bus stall.
+  - Timing from the frame, not the chip: the 68000 cycle clock stays (it is the CPU's), vertical blank and the
+    vertical interrupt come from it once per frame, the status word and the HV counter are computed from it, DMA
+    completes when started. Horizontal interrupts stay line events if a game enables them.
+  - Not in this task: sound chips and the Z80 (their own task), mid-line effects beyond what the line events give.
 
-When a VRAM tile takes a replacement (the stale rule)
-  - Provenance comes from VideoUploadRecorder (already wired in play for F12; wired in --script when resources load).
-    A tile slot resolves to graphic ORIGIN tile N when its majority owner is the upload named ORIGIN at tile N (the
-    same rule extraction uses) AND its 32 current bytes equal that upload's bytes for tile N. Otherwise it resolves to
-    a composed tile when the SHA-1 of its current 32 bytes names a loaded composed tile. Otherwise: original pixels.
-  - Resolution is cached per tile slot (2048) and invalidated by any write, copy or fill into that slot and by the end
-    of the upload that owns it (an upload is named only when it ends; until then the tile draws original pixels).
-    So a reused slot, a partial rewrite or a VRAM copy never keeps a stale replacement.
-  - Nothing is read from disk while drawing: files are decoded once at start into PatternArtwork (runtime), a
-    dictionary from (ORIGIN, tile N) and from composed name to 64 indices.
+Proof (unchanged rule: equal, proven by tests)
+  - Recompiled code and the reference interpreter run on the same VDP-less runtime and must stay equal every frame
+    (tests.e2e/comparator, RAM, scene memory, picture, sound writes).
+  - Hand-assembled programs: each lowering equal to the reference interpreter, flags included.
+  - The picture: shots with the VDP-less runtime against tests.e2e/baseline. A shot that changes because timing is
+    now per frame is looked at, explained in PROGRESS, and its baseline line changed only with the user's approval.
 
-Where it plugs in
-  - Runtime/Video: an IPatternPixels seam with Pixel(tile, column, row); PatternTable implements it (the original
-    bytes); ReplacedPatterns implements it from the recorder's provenance, the cache and PatternArtwork, falling back to
-    PatternTable. SceneRenderer samples patterns only through this seam, still before the compositor decides between
-    sprite, planes and backdrop, so a replacement's transparency shows the right lower layer. Extraction and
-    VideoUploadRecorder keep reading the original PatternTable.
-  - Host: the PNG reader moves from tests (IndexedPngReader) into the host as the decoding half of the indexed codec,
-    next to IndexedPngWriter; tests use the host one. ResourceLoader reads resources.txt, layouts and PNGs into
-    PatternArtwork and reports "N graphics, M composed tiles loaded; K files refused".
-  - Play and --script load resources/ next to ROM_FILE when resources/resources.txt exists and print the report;
-    --original draws the ROM's own patterns only. --extract never loads (it records the originals).
-  - Speed: the long button script with the unchanged resources of a local game loaded must not run more than 20 percent
-    slower than with --original (time it, write it below). Per-pixel cost stays one cached lookup per tile row at most.
+Stages (each committed when its checks pass)
+  1. Typed scene operations: GenesisVdp's port decoding calls them instead of writing memory itself. Nothing
+     observable changes: tests, shots and comparator equal.
+  2. Writer lowering of address commands with their data writes and of DMA set-ups; counts per example game of
+     port accesses lowered and left.
+  3. VideoPortAdapter replaces GenesisVdp for what is left; frame timing replaces FIFO, slots, DMA stalls and the
+     beam; GenesisVdp and CountingVideoPorts' chip timing deleted. Comparator interpreter-equal; shots compared.
+  4. Generated project: no VDP source in it (check in the project writer test); F12 extraction and PNG loading work
+     on the scene; play speed written below.
 
-Checks (fast tests, hand-assembled programs like SceneRendererTests and ResourceExtractionTests)
-  - indexed_png_reader_should_read_back_the_indices_and_palette_the_writer_wrote (4-bit and 8-bit)
-  - resource_loading_should_draw_the_same_frames_from_unchanged_extracted_graphics: run, extract, run again with the
-    files loaded: every frame's SHA-1 equal, and the replaced-tile draw count above zero (the path is really used)
-  - resource_loading_should_draw_an_edited_tile_with_the_palette_line_the_game_selects: one pattern drawn with two
-    palette lines and a palette change between frames; the edited index shows the live colour of each
-  - resource_loading_should_draw_the_original_bytes_when_the_slot_is_written_again (slot reuse, partial rewrite,
-    VRAM copy, fill)
-  - resource_loading_should_show_the_lower_layer_where_an_edited_tile_is_transparent (plane B under plane A, plane
-    under a sprite, backdrop)
-  - resource_loading_should_replace_a_composed_tile_by_its_content
-  - resource_loading_should_replace_the_tiles_of_an_assembled_sprite
-  - resource_loading_should_refuse_a_file_that_is_not_indexed_and_load_the_rest
-  - resource_loading_should_leave_video_memory_as_the_game_wrote_it (ReadVram, ReadCram, status reads unchanged)
-  - the existing tests stay green and in seconds; the project writer test compiles the new sources
-  Local only:
-  - End to end with the free example games (tests.e2e/run-examples.sh, tank-battle first): with --original the shots
-    equal tests.e2e/baseline; extract resources with the same script, then run with the unchanged resources loaded:
-    shots equal again, and the loaded/refused counts written below.
-  - Edit one graphic of tank-battle (for example swap two indices in the player's tank), run the script again: only
-    the shots where that graphic is drawn change, and they change only there. Look at them.
-  - Play speed with resources loaded, timings written below.
-  - Follow howto.change-png-resource.txt step by step once as a person would (GIMP or another indexed editor if one
-    is installed, otherwise a small script that swaps indices): every command and message it names exists and reads
-    as written. Save one PNG as RGB on purpose: it is refused with the reason, the rest loads.
-
-Steps
-  1. Move the PNG reader into the host, with its round-trip test.
-  2. IPatternPixels seam; SceneRenderer samples through it; all tests and the baseline unchanged (PatternTable only).
-  3. PatternArtwork and ResourceLoader; the unchanged-files test first (it must fail before ReplacedPatterns exists).
-  4. ReplacedPatterns with provenance, the stale rule and the cache; then the other tests one by one.
-  5. Host wiring (load next to ROM_FILE, --original, report); local gate; timings.
-  6. Walk the how-to; fix the code or the how-to until they agree. starting.point.txt gains the --original command
-     and one line on resources loaded next to the ROM.
-
-Done when
-  Stage 1: the checks pass, the example games draw the baseline shots with their unchanged resources loaded and with
-  --original, an edited tank-battle graphic shows on screen where and only where the game draws it (edited by the
-  agent with a script that swaps indices, shots looked at), and the timings are written below.
-  Stages 2 and 3: their checks pass, every example game stays "interpreter: equal" and "shots equal".
-  For the user: regenerate ../earthworm-jim-as-csharp (it already has resources/ from extraction; generator keeps
-  rom.bin, resources/ and command.release.settings) so the user can edit a PNG there and play it. Local only, never
-  in a check.
-
-Stage 2: the generated C# names its video ports (recommendation section 8.1)
-  Today the writer emits machine.Absolute(0xC00004) and machine.Immediate(0xC00000) (a local game: 491 such
-  literals). After: machine.Absolute(VideoPorts.Control), VideoPorts.Data, VideoPorts.Counter, VideoPorts.Psg, with
-  their mirrors named too (0xC00000/2 data, 0xC00004/6 control, 0xC00008-0F counter, 0xC00011 PSG). Only the
-  literal changes: same Move, same operand, same flags, same bus path.
-  - VideoPorts: constants in the runtime (generated projects get it by the wildcard copy).
-  - Named for absolute operands and for immediates loaded into an address register (movea.l/lea of a port).
-  Checks:
-  - instruction_writer_should_name_the_video_control_port (and data, counter, a mirror, an immediate into An)
-  - the existing recompiled-vs-reference tests stay green; the project writer test compiles the new sources
-  - Local: tests.e2e/compare-examples.sh: every game "interpreter: equal"; run-examples.sh: "shots equal".
-
-Stage 3: named video commands, same path (recommendation section 8.2)
-  A word written to the control port with bits 15-14 = 10 sets a register; a long (or two words) with the access
-  code in bits 31-30 and 7-4 sets the address for VRAM, CRAM or VSRAM read or write, or starts DMA. When the
-  value is an immediate and the destination is the control port (absolute, or an address register known to hold
-  it: AddressRegisterValues already tracks lea/movea), the writer emits a named call instead of machine.Move:
-    machine.SetVideoRegister(VideoRegister.ModeSet2, 0x64)       for move.w #$8164,($C00004)
-    machine.SetVideoAddress(VideoAccess.VramWrite, 0xC000)        for move.l #$40000003,($C00004)
-    machine.SetVideoAddress(VideoAccess.VramDma, 0x0000)          when bit 7 (CD5) is set
-  Each named call performs exactly the original Move (same size, same split into word writes, same flags from the
-  immediate, same Instruction timing); only the C# reads as what it does. Unknown or computed values keep the
-  stage 2 form. VideoRegister names the 24 registers generically (ModeSet1, ModeSet2, PlaneATable, WindowTable,
-  PlaneBTable, SpriteTable, Backdrop, HorizontalInterruptCounter, ModeSet3, ModeSet4, HorizontalScrollTable,
-  AutoIncrement, PlaneSize, WindowColumn, WindowRow, DmaLengthLow, DmaLengthHigh, DmaSourceLow, DmaSourceMiddle,
-  DmaSourceHigh).
-  Checks:
-  - recompiled_routines_should_equal_the_reference_when_named_video_commands_set_registers_and_addresses: a
-    hand-assembled program on ConsoleProgram (registers, VRAM, CRAM writes through named calls) ends equal to the
-    reference interpreter, flags included
-  - instruction_writer_should_write_a_register_write_as_a_named_video_command (and an address, a DMA start, a
-    computed value left as Move)
-  - Local: compare-examples.sh every game "interpreter: equal"; run-examples.sh "shots equal"; regenerate the
-    local game and read a few of its video routines: write below how many control port writes became named.
-
-Not in this task (what remains of the VDP track after it, each its own task)
-  - Proven semantic lowering (recommendation 8.3): a loop of data port writes recognised as "upload these patterns"
-    or "write these cells" and emitted as one typed call. It needs a proof of equal registers, flags, memory,
-    address increments, FIFO/DMA timing and interrupts per pattern; the comparator (tests.e2e/comparator, recompiled
-    equal to the interpreter every frame) is the gate for it. Only after it can the port protocol shrink for the
-    code that is lowered; computed and dynamic accesses keep the port path for good.
-  - Inspection (recommendation phase C): which sprite, cell and palette made a pixel.
-  - True colour or RGBA artwork, larger tiles (2x, 4x), replacement palette files, resources/names.txt.
-  - Sound resources.
-
-Start
-  Read starting.point.txt, AGENTS.md, resources.howto/howto.change-png-resource.txt, then
-  resources.history/task.graphics-extraction.txt and task.scene-renderer.txt (what exists), section 9 to 12 of
-  resources.history/recommendation.vdp-transformation.txt (resources, palettes, transparency, codec), and the code:
-  src/GenesisRecompiler.Runtime/Video/SceneRenderer.cs, VideoUploadRecorder.cs, PatternTable.cs,
-  src/GenesisRecompiler.Host/ResourceExtractor.cs, IndexedPngWriter.cs, GameHost.cs, and
-  tests/GenesisRecompiler.Tests/SceneRendererTests.cs, ResourceExtractionTests.cs, IndexedPngReader.cs.
-  Run `dotnet test tests/GenesisRecompiler.Tests` (74 green, about 10 s) and
-  `tests.e2e/run-examples.sh /tmp/e2e` ("shots equal" for every example game with a baseline) before the first
-  change.
-  Games: only the free homebrew ROMs of ../recompiler-genesis-examples/resources.roms. No commercial game in any
-  check. Do not run, read or write anything in the sibling project of a commercial game (its own task later).
-  Note: run-examples.sh runs the generated projects from their output folder with the ROM in resources.roms/, so
-  resources are loaded from resources/ next to that ROM: extract into a copy of the ROM's folder under the output
-  folder, never into resources.roms/, and give run-examples.sh an --original pass for the baseline.
+Checks (fast tests)
+  - video_scene_should_write_patterns_cells_colours_and_scroll_through_typed_operations
+  - video_scene_should_fill_copy_and_copy_from_memory_like_the_dma_did
+  - instruction_writer_should_lower_an_address_command_and_its_data_writes
+  - recompiled_routines_should_equal_the_reference_when_video_writes_are_lowered
+  - video_port_adapter_should_decode_computed_commands_into_scene_operations
+  - genesis_console_should_raise_the_vertical_interrupt_and_status_from_the_frame_clock
+  - project_writer_should_write_a_project_without_the_video_chip
+  - the existing tests stay green and in seconds (tests of chip internals that no longer exist are listed for the
+    user before removal, never deleted silently)
+  Local: compare-examples.sh every game interpreter-equal; run-examples.sh shots; the speed of the long script.
 
 PROGRESS
-  Stage 1 done (2026-12-12).
-  - Tests: 84 green in about 12 s (IndexedPngTests 2, ResourceLoadingTests 8 new).
-  - run-examples.sh /tmp/e2e --resources: every game "shots equal" with --original and "shots with resources equal"
-    with the unchanged extracted resources loaded. Loaded/refused: battle-4tris 4 graphics, 1 composed tile;
-    breakout, pong, snake, tank-battle 6 graphics, 1 composed tile; space-shooter 10 graphics, 1 composed tile;
-    0 files refused everywhere. About 143 million pixels per run are drawn from the loaded artwork.
-  - Edited tank-battle: ram-7D831708 (the green player tank, one tile) reshaped with transparent corners and a dark
-    barrel (indices 0 and 3). Only shots 000-boot (box 232,96-240,104) and 002-game (box 40,120-48,128) changed, each
-    in exactly that 8 x 8 box; looked at: the shape shows in the live green, the black lower layer in the corners.
-  - Speed, tank-battle, long script (1011 frames), mean of 10 runs: --original 2133 ms, resources loaded 2345 ms
-    (+10 percent). Before marking drawn uploads was limited to extraction and the tile invalidation loop lost its
-    LINQ: +27 percent.
-  - How-to walked in the generated tank-battle project: command.play.sh --extract SCRIPT resources, swap_indices
-    on the font (0 and 1), the tank reshaped, the second tank saved as RGB: printed
-    "graphics/ram-2A6C38ED.png refused: not indexed (PNG colour type 2, RGB); see resources.howto/howto.change-png-resource.txt"
-    and "resources in .../resources: 5 graphics, 1 composed tiles loaded; 1 files refused"; shots showed the edits,
-    the refused tank kept its original look; --original drew the original. How-to: NAME explained, the extract
-    command for a ROM elsewhere, the report line, partial tiles.
-  Stage 2 done (2026-12-12): VideoPorts in the runtime, VideoPortNames in the writer. compare-examples.sh: every
-    game "interpreter: equal for 1011 frames"; run-examples.sh: every game "shots equal". tank-battle: 199 port
-    literals named, none left as 0xC0000x. instruction_writer_should_name_the_video_control_port now writes a data
-    register to the port: its first form (move.w #$8164) is a register write named by stage 3.
-  Stage 3 done (2026-12-12): VideoRegister, VideoAccess, RecompiledMachine.SetVideoRegister/SetVideoAddress (the same
-    Move with the rebuilt immediate, to the default control port or the operand given); RoutineWriter tracks lea and
-    movea.l of a port per straight run of instructions (forgotten at labels, resume points, calls, jumps, traps).
-    The equality test against the reference interpreter on GenesisConsole fails when SetVideoAddress builds a wrong
-    command (checked once by breaking it). Gates as in stage 2: all equal. Named control port writes per example game
-    (named / control port writes left as Move, all computed values): battle-4tris 28/96, breakout 32/111, pong 31/46,
-    snake 28/44, space-shooter 31/75, tank-battle 33/64. The remaining moves write a register or a computed command
-    (or.w #$8C00,d0 then move.w d0,(a0)), or go through an address register loaded elsewhere.
-    The emulator differences compare-examples.sh reports (tank-battle: picture 932, RAM 1001, sound 999 frames) are the
-    same at dc031a8, before this task.
-  - Not done: regenerating ../earthworm-jim-as-csharp. The Start section forbids touching the sibling project of a
-    commercial game while Done when asks for it; left for the user to decide.
+  (none)
