@@ -13,7 +13,7 @@ public sealed class RecordingVideoMemory(VideoMemory memory) : IVideoMemory
 
     public void CopyVram(int destination, int source)
     {
-        Writes.Add($"VRAM {destination:X4}={memory.Vram[source]:X2}");
+        Writes.Add($"VRAM {destination:X4}={memory.ReadVram(source):X2}");
         memory.CopyVram(destination, source);
     }
 

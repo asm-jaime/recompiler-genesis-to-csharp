@@ -79,12 +79,12 @@ public sealed class VideoUploadTests
 
         // Assert
         var copied = RamName(0xAA, 0xBB, 0xCC, 0xDD);
-        memory.Vram.AsSpan(0x200, 4).ToArray().Should().Equal(0xAA, 0xBB, 0xCC, 0xDD);
+        Enumerable.Range(0x200, 4).Select(memory.ReadVram).Should().Equal(0xAA, 0xBB, 0xCC, 0xDD);
         recorder.VramOrigin(0x200).Should().Be(new VideoOrigin(copied, 0));
         recorder.VramOrigin(0x202).Should().Be(new VideoOrigin(copied, 2));
         recorder.VramOrigin(0x300).Should().Be(new VideoOrigin(RamName(0x77, 0x00), 0));
         recorder.VramOrigin(0x303).Name.Should().Be("fill-77");
-        memory.Vram[0x303].Should().Be(0x77);
+        memory.ReadVram(0x303).Should().Be(0x77);
     }
 
     private string RamName(params byte[] bytes)

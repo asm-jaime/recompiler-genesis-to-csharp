@@ -33,6 +33,7 @@ How it works
               for DMA waits); GenesisVdp decodes the port protocol and writes VideoMemory, the one store of VRAM,
               CRAM, VSRAM, registers and sprite cache; VideoClock is the console's clock; console.Video (VideoScene)
               reads palettes, patterns, planes, window, sprites and scroll as typed views through the registers.
+              SceneRenderer (console.Renderer) draws each line from those views and VideoClock only, never raw VRAM.
               VideoUploadRecorder (extraction only) remembers the upload behind every VRAM byte and which uploads are
               drawn; ResourceExtractor (Host) writes them as indexed PNGs with layouts and palettes.
   Host        SDL2 window, sound and pads, input settings, button scripts that run windowless and write PNGs.

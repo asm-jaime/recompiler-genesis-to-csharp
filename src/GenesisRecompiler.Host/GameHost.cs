@@ -17,13 +17,9 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
     private const string CrashReport = "crash.txt";
     private const string ResourcesFolder = "resources";
     private const string ShotsFolder = "shots";
-    private const string CompareRenderersFlag = "--compare-renderers";
-    private bool compareRenderers;
 
     public int Main(string[] args)
     {
-        compareRenderers = args.Contains(CompareRenderersFlag);
-        args = [.. args.Where(argument => argument != CompareRenderersFlag)];
         return args switch
         {
             [] => Play(DefaultRom),
@@ -44,8 +40,6 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
               --script SCRIPT_FILE OUTPUT_FOLDER [ROM_FILE] run a button script without a window, write PNG shots and count video port accesses
               --extract SCRIPT_FILE RESOURCES_FOLDER [ROM_FILE] run a button script without a window and write the graphics
                                                            it drew as indexed PNGs and palettes (shots go to RESOURCES_FOLDER/{ShotsFolder})
-              --compare-renderers                          with --script or --extract: draw every line with both renderers and stop
-                                                           at the first differing pixel
             in the window F12 writes the graphics drawn since the start into {ResourcesFolder}/ next to ROM_FILE
             """);
         return 2;
@@ -169,11 +163,6 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
         var script = new ButtonScript(File.ReadAllLines(scriptPath));
         var console = new GenesisConsole(rom, createProgram);
         var videoAccesses = console.CountVideoAccesses();
-        ComparingRenderer? comparing = null;
-        if (compareRenderers)
-        {
-            comparing = console.CompareRenderers();
-        }
         VideoUploadRecorder? uploads = null;
         if (resourcesFolder is not null)
         {
@@ -212,10 +201,6 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
 
         Console.WriteLine($"script ran {console.Frames} frames; {shots} shots in {outputFolder}");
         Console.WriteLine(videoAccesses.Report());
-        if (comparing is not null)
-        {
-            Console.WriteLine($"renderers compared: {comparing.ComparedLines} equal lines");
-        }
         if (uploads is not null && resourcesFolder is not null)
         {
             Console.WriteLine(new ResourceExtractor().Write(uploads, resourcesFolder).Report(resourcesFolder));

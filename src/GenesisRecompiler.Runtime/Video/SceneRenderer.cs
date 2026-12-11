@@ -1,6 +1,6 @@
 namespace GenesisRecompiler.Runtime.Video;
 
-public sealed class SceneRenderer : ILineRenderer
+public sealed class SceneRenderer
 {
     private const int MaximumWidth = 320;
     private const int MaximumSpritesPerLine = 20;
@@ -49,16 +49,6 @@ public sealed class SceneRenderer : ILineRenderer
         {
             Width = width;
             Rgb = new byte[Width * Height * 3];
-        }
-    }
-
-    public void RenderFrame()
-    {
-        BeginFrame();
-        PrepareSprites(0);
-        for (var line = 0; line < Height; line++)
-        {
-            RenderLine(line);
         }
     }
 

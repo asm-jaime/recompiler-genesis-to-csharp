@@ -43,7 +43,7 @@ public sealed class VideoPortsTests
             "register 19=03", "register 20=00", "register 23=80",
             "VRAM 2000=5A", "VRAM 2001=00", "VRAM 2003=5A", "VRAM 2005=5A", "VRAM 2007=5A",
             "register 21=03", "register 22=00", "register 19=00", "register 20=00");
-        memory.Vram.AsSpan(0x1234, 2).ToArray().Should().Equal(0xAB, 0xCD);
+        Enumerable.Range(0x1234, 2).Select(memory.ReadVram).Should().Equal(0xAB, 0xCD);
     }
 
     [Test]
@@ -69,6 +69,6 @@ public sealed class VideoPortsTests
         // Assert
         (counting.StatusReads, counting.CounterReads, counting.ControlWrites).Should().Be((2L, 1L, 9L));
         (counting.ProcessorWaits, counting.ProcessorWaitCycles, resumed).Should().Be((1L, 72L, 82L));
-        memory.Vram.AsSpan(0, 4).ToArray().Should().Equal(0x11, 0x11, 0x11, 0x11);
+        Enumerable.Range(0, 4).Select(memory.ReadVram).Should().Equal(0x11, 0x11, 0x11, 0x11);
     }
 }

@@ -166,9 +166,7 @@ public sealed class SceneRendererTests
 
         // Assert
         frames.Should().Be("0FB143BBC2AE83B6D533D9450A7018E62B990A1F");
-        var comparing = (ComparingRenderer)console.Renderer;
-        comparing.Width.Should().Be(320);
-        comparing.ComparedLines.Should().BeGreaterThanOrEqualTo(13 * 224);
+        console.Renderer.Width.Should().Be(320);
     }
 
     [Test]
@@ -480,7 +478,7 @@ public sealed class SceneRendererTests
     private (GenesisConsole Console, string FramesSha1) Draw(byte[] rom, int frames)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
-        var console = new ConsoleProgram().RunFrames(rom, frames, started => started.CompareRenderers(), completed =>
+        var console = new ConsoleProgram().RunFrames(rom, frames, _ => { }, completed =>
         {
             hash.AppendData([(byte)(completed.Renderer.Width >> 8), (byte)completed.Renderer.Width]);
             hash.AppendData(completed.Renderer.Rgb);

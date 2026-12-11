@@ -11,10 +11,10 @@ public sealed class VideoMemory : IVideoMemory
         Registers = new VideoRegisters(registerFile);
     }
 
-    public byte[] Vram { get; } = new byte[65536];
-    public byte[] Cram { get; } = new byte[128];
-    public byte[] Vsram { get; } = new byte[128];
-    public byte[] SpriteCache { get; } = new byte[1024];
+    internal byte[] Vram { get; } = new byte[65536];
+    internal byte[] Cram { get; } = new byte[128];
+    internal byte[] Vsram { get; } = new byte[128];
+    internal byte[] SpriteCache { get; } = new byte[1024];
     public VideoRegisters Registers { get; }
     public Action<int, byte>? RegisterWriting { get; set; }
     public Action<int, byte>? RegisterWritten { get; set; }

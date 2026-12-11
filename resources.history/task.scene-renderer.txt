@@ -1,5 +1,5 @@
 CURRENT TASK: SceneRenderer, the picture drawn through our drawing API, proven equal, then GenesisRenderer deleted
-STATUS: open
+STATUS: done
 
 Why
   Roadmap step 11: the game should draw through our own drawing API (palettes, tiles, planes, window, sprites,
@@ -91,6 +91,13 @@ Start
   Local games: ../earthworm-jim-as-csharp (rom.bin there) and ../uncharted-waters-nh2-as-csharp/uwnh2.bin.
 
 PROGRESS
+  Done. Step 5: GenesisRenderer, ComparingRenderer, ILineRenderer, console.CompareRenderers() and the host
+    --compare-renderers flag are deleted; console.Renderer is a SceneRenderer. Before the deletion every program test
+    pinned the SHA-1 of all frames it drew while both renderers agreed line by line, so the proof stays without the
+    old renderer. SceneRenderer.RenderFrame (unused) dropped. VideoMemory.Vram, Cram, Vsram and SpriteCache are now
+    internal: only the views and VideoUploadRecorder read them; three test lines use ReadVram instead.
+    Suite 72 tests green, about 10 s. run-shots on the final code: four "shots equal" (ewj long 8.52 s, uw2 long
+    6.36 s, four scripts in parallel); --extract on ewj short still writes 767 graphics.
   Step 1 done: ILineRenderer, SceneRenderer (reads only VideoScene and VideoClock), ComparingRenderer
     (console.CompareRenderers(), host --compare-renderers), VerticalScrollTable.WideModeLeftColumn with its test,
     backdrop-only comparing test green.
