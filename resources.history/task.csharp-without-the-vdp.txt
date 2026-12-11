@@ -1,0 +1,144 @@
+CURRENT TASK: C# without the VDP: the generated game draws through a typed video scene and SDL only; GenesisVdp (port
+  protocol, command latch, FIFO, DMA cycle timing, beam counter) is gone from the generated project
+STATUS: done 2026-12-12 (GenesisVdp deleted, typed video calls, project writer check, speed; regenerating the user's local game left to the user) The user asked (2026-12-12): "c# without VDP. Only SDL." The previous task
+  (resources.history/task.png-loading-and-named-video.txt) named ports and commands but left GenesisVdp running
+  every game; this task removes it.
+
+Why
+  starting.point.txt: "No emulator runs the game; the C# is the game." Roadmap step 11: the VDP shrinks to a port
+  adapter and a video scene is drawn instead of raw VRAM. Today every port access still goes through GenesisVdp, an
+  emulation of the chip. After this task the generated C# calls typed video operations, the runtime keeps a typed
+  scene that SceneRenderer draws and SDL shows, and nothing models the chip's internals.
+
+What replaces the VDP
+  - VideoScene becomes the one writable store: patterns, plane and window cells, sprite table, palettes, vertical
+    scroll, horizontal scroll table and the display settings now in VideoRegisters. Typed operations change it:
+    SetRegister, WritePatterns / WriteWords (VRAM, CRAM or VSRAM at an address with an increment), Fill, Copy,
+    DmaFromMemory(source, target, address, length, increment). The bytes stay the backing store (games lay out and
+    overlap their own tables and read them back); the typed views keep reading them.
+  - The writer lowers what it can prove at recompile time: an immediate register write (stage 3 of the previous
+    task), an address command followed by data writes in the same straight run or loop, a DMA set-up (length,
+    source, kind registers, start) into one typed call. Each lowering does the same CPU work (registers, flags,
+    memory) as the instructions it replaces.
+  - VideoPortAdapter takes the port accesses that stay computed (a command in a data register, a pointer loaded
+    elsewhere): it decodes the words into the same typed operations. No FIFO, no slot timing, no command latch
+    beyond the two-word address command, no DMA bus stall.
+  - Timing from the frame, not the chip: the 68000 cycle clock stays (it is the CPU's), vertical blank and the
+    vertical interrupt come from it once per frame, the status word and the HV counter are computed from it, DMA
+    completes when started. Horizontal interrupts stay line events if a game enables them.
+  - Not in this task: sound chips and the Z80 (their own task), mid-line effects beyond what the line events give.
+
+Proof (unchanged rule: equal, proven by tests)
+  - Recompiled code and the reference interpreter run on the same VDP-less runtime and must stay equal every frame
+    (tests.e2e/comparator, RAM, scene memory, picture, sound writes).
+  - Hand-assembled programs: each lowering equal to the reference interpreter, flags included.
+  - The picture: shots with the VDP-less runtime against tests.e2e/baseline. A shot that changes because timing is
+    now per frame is looked at, explained in PROGRESS, and its baseline line changed only with the user's approval.
+
+Stages (each committed when its checks pass)
+  1. Typed scene operations: GenesisVdp's port decoding calls them instead of writing memory itself. Nothing
+     observable changes: tests, shots and comparator equal.
+  2. Writer lowering of address commands with their data writes and of DMA set-ups; counts per example game of
+     port accesses lowered and left.
+  3. VideoPortAdapter replaces GenesisVdp for what is left; frame timing replaces FIFO, slots, DMA stalls and the
+     beam; GenesisVdp and CountingVideoPorts' chip timing deleted. Comparator interpreter-equal; shots compared.
+  4. Generated project: no VDP source in it (check in the project writer test); F12 extraction and PNG loading work
+     on the scene; play speed written below.
+
+Checks (fast tests)
+  - video_scene_should_write_patterns_cells_colours_and_scroll_through_typed_operations
+  - video_scene_should_fill_copy_and_copy_from_memory_like_the_dma_did
+  - instruction_writer_should_lower_an_address_command_and_its_data_writes
+  - recompiled_routines_should_equal_the_reference_when_video_writes_are_lowered
+  - video_port_adapter_should_decode_computed_commands_into_scene_operations
+  - genesis_console_should_raise_the_vertical_interrupt_and_status_from_the_frame_clock
+  - project_writer_should_write_a_project_without_the_video_chip
+  - the existing tests stay green and in seconds (tests of chip internals that no longer exist are listed for the
+    user before removal, never deleted silently)
+  Local: compare-examples.sh every game interpreter-equal; run-examples.sh shots; the speed of the long script.
+
+PROGRESS
+  - Done first (it is what removes the chip): VideoPortAdapter (Runtime/Video) replaces GenesisVdp in GenesisConsole
+    (commit b446387). It decodes the port words (two-word address command, register writes) into IVideoMemory writes;
+    DMA from memory, fill and copy finish when started; status = FIFO empty, vertical blank, vertical interrupt
+    pending, horizontal blank from the line clock; the HV counter from the line clock. No FIFO, access slots, DMA bus
+    stall, counter latch on register 1, Mode 4 path or odd-frame bits.
+  - 93 tests green with it (SceneRendererTests frame hashes unchanged). compare-examples.sh: all six games
+    "interpreter: equal for 1011 frames".
+  - run-examples.sh: SHOTS DIFFER for all six. Looked at every changed shot: normal frames; the differences are game
+    state drifting with the timing (paddle and ball positions in pong, blinking "GAME OVER" in breakout, enemy and
+    star positions in space-shooter, a few cells in battle-4tris and snake). The old pong shots had a slanted top
+    wall, a DMA tear in mid-frame, which is gone. Baselines not re-recorded: needs the user's approval.
+  - VideoUploadTests and VideoPortsTests now drive VideoPortAdapter and pass, except
+    video_ports_should_count_status_reads_counter_reads_and_dma_waits: it asserts a 72-cycle processor wait after a
+    DMA, chip timing the adapter does not have. Kept on GenesisVdp until the user decides (change it to expect no
+    wait, or delete it with GenesisVdp).
+  - User approved (2026-12-12, "go on, delete GenesisVdp when e2e passes"): baselines re-recorded (e06ef6b), shots of a
+    second run equal. GenesisVdp.cs and IVideoTiming deleted with the DMA wait wiring (GenesisBus.VideoTiming,
+    Z80WaitingForDma, the processor wait in Instruction, the DMA advance per line, CountingVideoPorts wait counts).
+    video_ports_should_count_status_reads_counter_reads_and_dma_waits deleted with it; new
+    video_ports_should_count_status_reads_counter_reads_and_control_writes_and_finish_a_dma_at_once on the adapter.
+    93 tests green; compare-examples.sh all six interpreter-equal for 1011 frames; run-examples.sh all six shots
+    equal; --resources (pong) loads 6 graphics and 1 composed tile, shots equal. The generated project has no
+    GenesisVdp or IVideoTiming source. The comparator's independent emulator keeps its own copy (tests.e2e only).
+  - Typed calls (user, 2026-12-12: "go on with the typed calls"). VideoPortAdapter gained SetRegister and SetAddress;
+    WriteControl decodes into SetRegister, a half-written address command keeps the port path. RecompiledMachine
+    SetVideoRegister / SetVideoAddress and the new WriteVideoData go to IRecompiledVideo (GenesisConsole) without the
+    bus when the port location is the control or data port at run time, else they do the plain move. Flags as the
+    move. The console logs the same port words (long second word at port + 2) so the comparator's write log stays
+    equal. The writer lowers word and long writes to the data port (absolute or (An) known to hold it) to
+    WriteVideoData. Lowering is per instruction, never merged: interrupts are taken between instructions, so a merged
+    call would move the vertical interrupt and break equality with the interpreter.
+    Left as bus accesses on purpose: control words computed in registers (the adapter decodes them), status, counter
+    and data reads, mirrors, byte writes. instruction_writer_should_name_the_video_data_counter_and_sound_ports_and_their_mirrors:
+    its first expected line changed from a Move to WriteVideoData (the other seven unchanged).
+    New tests: video_port_adapter_should_set_registers_and_addresses_like_the_port_words,
+    instruction_writer_should_lower_an_address_command_and_its_data_writes,
+    recompiled_machine_should_send_writes_at_the_video_ports_to_the_video_and_others_to_memory,
+    recompiled_routines_should_equal_the_reference_when_video_writes_are_lowered (memory, registers, flags and the port
+    write log; a mutation of the long data write fails it). 97 tests green; compare-examples.sh all six
+    interpreter-equal for 1011 frames; run-examples.sh all six shots equal.
+    Counts in the generated code (typed register / address / data; left computed control writes / reads):
+      battle-4tris 17 / 11 / 112; 64 / 36      breakout 19 / 13 / 219; 78 / 37      pong 18 / 13 / 99; 24 / 26
+      snake 14 / 14 / 76; 29 / 21              space-shooter 17 / 14 / 90; 50 / 29  tank-battle 19 / 14 / 90; 44 / 24
+    Every left control write is a command computed in a register (move.l d0/d1/a3/disp(sp), VDP_CTRL).
+  - Project writer check (user, 2026-12-12: "go on with the project writer check and speed"):
+    project_writer_should_write_a_project_without_the_video_chip parses every written source: VideoPortAdapter,
+    VideoScene, SceneRenderer, IRecompiledVideo present; no GenesisVdp or IVideoTiming type; no VideoTiming,
+    Z80WaitingForDma, WaitForProcessor or WriteMode4Vram member. It failed first on WriteMode4Vram, the chip's Mode 4
+    path that nothing called any more; removed from IVideoMemory, VideoMemory, VideoUploadRecorder and the test double.
+  - Speed. The event-pipe sampler blamed Array.Clear in RenderSprites (89 percent); Stopwatch probes in a scratch copy
+    showed DrawPlanes at 1333 of 2015 ms (tank-battle), the sampler's thread time lands on safepoints. DrawPlaneLine
+    and DrawWindowLine now read the cell and its tile row (IPatternPixels.Row, eight packed pixels) once per cell and
+    decide the window once per line: DrawPlanes 1333 to about 680 ms. ReplacedPatterns keeps packed rows per tile.
+    "pixels drawn from edited graphics" now counts eight per row read (partial cells at a scrolled edge count whole).
+    Renderer tests unchanged and green (a flip mutation fails five of them); shots, shots with resources and the
+    comparator equal for all six.
+    Long script (1011 frames, windowless, --original, .NET start included), mean of 10 runs, same machine:
+      game            GenesisVdp (f99dd56)   now
+      battle-4tris    2232 ms                1510 ms
+      breakout        2018 ms                1317 ms
+      pong            2072 ms                1372 ms
+      snake           2027 ms                1301 ms
+      space-shooter   2091 ms                1332 ms
+      tank-battle     2069 ms                1299 ms
+    Before the renderer change the VDP removal alone gave 1 to 2 percent. Resources loaded (tank-battle): 1509 ms
+    against 1284 ms --original, +17.5 percent (rule: at most 20). About 780 frames per second, 13 times real time.
+  - Open checks of the plan not written under their names: video_scene_should_write_..._through_typed_operations and
+    video_scene_should_fill_copy_and_copy_from_memory_like_the_dma_did (the operations live in VideoPortAdapter, not in
+    VideoScene; video_port_adapter_should_set_registers_and_addresses_like_the_port_words covers them), and
+    genesis_console_should_raise_the_vertical_interrupt_and_status_from_the_frame_clock.
+  - Vertical interrupt check (user, 2026-12-12: "write the vertical interrupt test and close the task"):
+    genesis_console_should_raise_the_vertical_interrupt_and_status_from_the_frame_clock. A hand-assembled program
+    with interrupts masked polls the status until the vertical interrupt is pending (pending and vertical blank set,
+    counter line = active height), unmasks, the handler sees vertical blank with pending cleared by the acknowledge,
+    the main program waits for the end of vertical blank (FIFO empty, blank clear), the handler runs 9 times in 10
+    frames (none in the first frame, as genesis_console_should_run_the_vertical_interrupt_routine_once_per_frame);
+    RAM equal to the reference interpreter. A LeaveVerticalBlank mutation fails it. 99 tests green.
+  - Closed. The two video_scene_* checks of the plan were not written under those names: the typed operations live in
+    VideoPortAdapter (SetRegister, SetAddress, WriteData; DMA, fill and copy inside), covered by
+    video_port_adapter_should_set_registers_and_addresses_like_the_port_words and the routine equality tests.
+    Not done: regenerating ../earthworm-jim-as-csharp (sibling project of a commercial game; left to the user).
+  Old plan line, done: after approval re-record tests.e2e/baseline, change or delete that test, delete GenesisVdp.cs and the DMA
+  wait plumbing (IVideoTiming, Z80WaitingForDma, WaitForProcessor); then the typed scene operations and the writer
+  lowering of the stages above; then the project writer check that no chip source is copied.
