@@ -2,7 +2,7 @@ using GenesisRecompiler.Runtime.Hardware;
 
 namespace GenesisRecompiler.Host;
 
-internal sealed class ButtonScript
+public sealed class ButtonScript
 {
     private const int DefaultHoldFrames = 6;
     private const int DefaultFramesAfter = 20;
@@ -97,4 +97,4 @@ internal sealed class ButtonScript
     private sealed record PressStep(GenesisButtons Buttons, int HoldFrames, int FramesAfter) : ButtonScriptStep;
 }
 
-internal sealed record ButtonScriptFrame(GenesisButtons Held, IReadOnlyList<string> Shots, bool Finished);
+public sealed record ButtonScriptFrame(GenesisButtons Held, IReadOnlyList<string> Shots, bool Finished);

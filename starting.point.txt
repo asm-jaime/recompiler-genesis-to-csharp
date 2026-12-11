@@ -43,6 +43,8 @@ How it works
   Proof       The reference interpreter (reference/) is proven by the SingleStepTests vectors. Each sampled
               vector is written as C#, compiled in memory, run, and must equal the vector or refuse by name.
               Hand-assembled programs run recompiled and on the reference interpreter must end equal.
+              Whole games (tests.e2e/comparator): the button script runs recompiled, on the reference interpreter
+              in the same GenesisConsole (must be equal every frame) and on an independent emulator (reported).
 
 Layout
   src/GenesisRecompiler/                   Decoding/ (InstructionDecoder), Discovery/ (RoutineDiscovery),
@@ -54,8 +56,9 @@ Layout
   tests/GenesisRecompiler.Tests/           all tests; Vectors/ holds the vector reader and helpers
   fixtures/m68000/                         2540 sampled vectors and their provenance
   tests.e2e/                               end-to-end checks on the free example games: run-examples.sh, the
-                                           button script, baseline/GAME.sha1 of the shots
-  resources.howto/                              how-tos, one subject each, .txt only; the plan in howto.roadmap.txt
+                                           button script, baseline/GAME.sha1 of the shots, compare-examples.sh
+  tests.e2e/comparator/                    genesis-compare: recompiled against the interpreter and an emulator
+  resources.howto/                         how-tos, one subject each, .txt only; the plan in howto.roadmap.txt
   current.task.txt                         the task in front of us: scope, checks, progress
   resources.history/                       finished task files (and a planned one, marked STATUS: planned)
 
@@ -63,6 +66,8 @@ Run
   dotnet test tests/GenesisRecompiler.Tests        must stay in seconds
   tests.e2e/run-examples.sh OUT [--record] [GAME...]   recompile, build and run the free example games windowless,
                                                        shots compared with tests.e2e/baseline (local, minutes)
+  tests.e2e/compare-examples.sh OUT [GAME...]          the same script recompiled, interpreted and emulated, frame
+                                                       by frame; OUT/GAME/report.txt and side-by-side pictures
   dotnet run --project src/GenesisRecompiler.Cli -- GAME.bin OUT      then: dotnet run -c Release --project OUT -- GAME.bin
   dotnet OUT/bin/Release/net10.0/NAME.dll --script SCRIPT SHOTS GAME.bin   windowless, PNG shots (wait/press/shot),
                                                                          prints the video port counts

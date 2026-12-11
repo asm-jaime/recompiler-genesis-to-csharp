@@ -8,6 +8,9 @@
     <Project Path="src/GenesisRecompiler.Runtime/GenesisRecompiler.Runtime.csproj" />
     <Project Path="src/GenesisRecompiler/GenesisRecompiler.csproj" />
   </Folder>
+  <Folder Name="/tests.e2e/">
+    <Project Path="tests.e2e/comparator/GenesisRecompiler.Comparator.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/GenesisRecompiler.Tests/GenesisRecompiler.Tests.csproj" />
   </Folder>

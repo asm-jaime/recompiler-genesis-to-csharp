@@ -88,3 +88,10 @@ PROGRESS
   - howto.discovery.txt updated. Suite 74 green, about 10 s.
   - ../recompiler-genesis-examples/tank-battle regenerated, builds, its windowless run equals the baseline. Not
     committed there (the user decides); the user runs ./command.release.sh there and plays.
+  - After the task, at the user's request: tests.e2e/comparator (genesis-compare) and tests.e2e/compare-examples.sh.
+    The emulator and its Z80 are copied from an earlier project's comparator (savestate and routine parts left out;
+    its 68000 was byte-identical to reference/, so it uses reference/). All six games: recompiled equal to the
+    interpreter for the 1011 frames. A planted runtime bug (MOVEQ #7 giving 8) made pong fail at frame 21.
+    The emulator agrees on the half-drawn tank arena and the slanted pong wall; it differs from frame 11 on in RAM
+    and sound and from frame 24 or 25 in the picture (boot timing), and in later frames on what a raster race
+    shows (snake's top border, space-shooter's score line) and on game state that depends on timing.

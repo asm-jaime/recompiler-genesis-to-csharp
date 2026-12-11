@@ -15,6 +15,13 @@ End to end (tests.e2e/, local, not part of dotnet test)
 - tests.e2e/run-examples.sh OUT [--record] [GAME...] recompiles the free example ROMs of
   ../recompiler-genesis-examples/resources.roms, builds each project, runs tests.e2e/script.examples.txt windowless
   and compares the PNG SHA-1s of the shots with tests.e2e/baseline/GAME.sha1.
+- tests.e2e/compare-examples.sh OUT [GAME...] runs the same script on each example three ways with
+  tests.e2e/comparator (genesis-compare ROM SCRIPT OUT): the recompiled C#, the reference interpreter inside the
+  same GenesisConsole, and an independent emulator with real 68000 timing. Recompiled and interpreted must be equal
+  after every frame (RAM, VRAM, CRAM, VSRAM, VDP registers, picture, sound writes); the first difference fails the
+  game. Emulator differences are reported in OUT/GAME/report.txt with side-by-side pictures (recompiled, emulator,
+  red where they differ): they show where the runtime's timing (a flat 56 master cycles per instruction) or
+  hardware differs from real timing, not recompiler errors.
 - Only free homebrew games. A commercial game never appears in a test, a check, a baseline or a note.
 - Record a baseline (--record) only after looking at the shots; a changed baseline is a changed fact, say why in
   the commit.
