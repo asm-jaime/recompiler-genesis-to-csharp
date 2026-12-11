@@ -19,6 +19,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\GenesisRecompiler\GenesisRecompiler.csproj" />
     <ProjectReference Include="..\..\src\GenesisRecompiler.Runtime\GenesisRecompiler.Runtime.csproj" />
+    <ProjectReference Include="..\..\src\GenesisRecompiler.Host\GenesisRecompiler.Host.csproj" />
     <ProjectReference Include="..\..\reference\GenesisRecompiler.Reference\GenesisRecompiler.Reference.csproj" />
   </ItemGroup>
 

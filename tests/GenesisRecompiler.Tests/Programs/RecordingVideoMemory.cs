@@ -6,6 +6,17 @@ public sealed class RecordingVideoMemory(VideoMemory memory) : IVideoMemory
 {
     public List<string> Writes { get; } = [];
 
+    public void BeginUpload(VideoUpload upload)
+    {
+        memory.BeginUpload(upload);
+    }
+
+    public void CopyVram(int destination, int source)
+    {
+        Writes.Add($"VRAM {destination:X4}={memory.Vram[source]:X2}");
+        memory.CopyVram(destination, source);
+    }
+
     public void WriteVram(int address, byte value)
     {
         Writes.Add($"VRAM {address:X4}={value:X2}");

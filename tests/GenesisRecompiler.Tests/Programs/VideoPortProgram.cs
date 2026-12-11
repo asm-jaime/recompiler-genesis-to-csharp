@@ -7,6 +7,7 @@ public sealed class VideoPortProgram
     private const ushort DataPortLow = 0x0000;
     private const ushort ControlPortLow = 0x0004;
     private const uint ProgramStart = 0x200;
+    private const int InstructionPairsPerFrame = 8000;
     private readonly List<ushort> words = [];
 
     public VideoPortProgram Register(int register, int value)
@@ -42,6 +43,13 @@ public sealed class VideoPortProgram
             words.AddRange([0x33FC, value, (ushort)(DataPort >> 16), DataPortLow]);
         }
 
+        return this;
+    }
+
+    public VideoPortProgram WaitFrames(int frames)
+    {
+        var count = frames * InstructionPairsPerFrame;
+        words.AddRange([0x203C, (ushort)(count >> 16), (ushort)count, 0x5380, 0x66FC]);
         return this;
     }
 

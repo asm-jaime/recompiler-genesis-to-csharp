@@ -5,7 +5,7 @@ namespace GenesisRecompiler.Runtime.Hardware;
 public sealed class GenesisVdp : IVideoPorts, IVideoTiming
 {
     private readonly VideoClock clock;
-    private readonly IVideoMemory memory;
+    private IVideoMemory memory;
     private readonly VideoRegisters registers;
     private ushort address;
     private ushort addressLatch;
@@ -26,6 +26,8 @@ public sealed class GenesisVdp : IVideoPorts, IVideoTiming
     private int fifoIndex;
     private bool dmaWriting;
     private ushort? counterLatch = 0;
+    private VideoUpload? portUpload;
+    private VideoUpload? dmaUpload;
     private readonly int[] wideSyncTransitions = [288, 304, 321, 341, 361, 381, 399, 419, 439, 459, 478, 497, 517, 537, 557, 575, 595, 615, 635, 652];
 
     public GenesisVdp(VideoClock clock, IVideoMemory memory, VideoRegisters registers)
@@ -33,6 +35,12 @@ public sealed class GenesisVdp : IVideoPorts, IVideoTiming
         this.clock = clock;
         this.memory = memory;
         this.registers = registers;
+    }
+
+    internal IVideoMemory Memory
+    {
+        get => memory;
+        set => memory = value;
     }
 
     public bool HorizontalInterruptPending { get; private set; }
@@ -94,6 +102,7 @@ public sealed class GenesisVdp : IVideoPorts, IVideoTiming
 
     public void WriteControl(ushort value)
     {
+        portUpload = null;
         if (pending is false)
         {
             address = (ushort)(addressLatch | (value & 0x3FFF));
@@ -155,6 +164,11 @@ public sealed class GenesisVdp : IVideoPorts, IVideoTiming
     public void WriteData(ushort value)
     {
         pending = false;
+        if (dmaWriting is false)
+        {
+            portUpload ??= new VideoUpload(VideoUploadKind.DataPort, Target(), address, registers.AutoIncrement, -1);
+            memory.BeginUpload(portUpload);
+        }
         if (registers.Mode5 is false && (code & 2) is 0)
         {
             var destination = ((address << 1) & 0x3FC) | ((address & 0x200) >> 8) | (address & 0x3C00);
@@ -213,6 +227,12 @@ public sealed class GenesisVdp : IVideoPorts, IVideoTiming
             dmaRemaining = 65536;
         }
         dmaSource = registers.DmaSource;
+        dmaUpload = dmaKind switch
+        {
+            < 2 => new VideoUpload(VideoUploadKind.BusDma, Target(), address, registers.AutoIncrement, (registers.DmaSourceHigh << 17) | (dmaSource << 1)),
+            2 => new VideoUpload(VideoUploadKind.Fill, VideoTarget.Vram, address, registers.AutoIncrement, -1),
+            _ => new VideoUpload(VideoUploadKind.Copy, VideoTarget.Vram, address, registers.AutoIncrement, dmaSource)
+        };
         AdvanceDma();
     }
 
@@ -256,6 +276,10 @@ public sealed class GenesisVdp : IVideoPorts, IVideoTiming
             available = count * 3420L / rate;
         }
         dmaEnd = start + available;
+        if (count > 0 && dmaUpload is not null)
+        {
+            memory.BeginUpload(dmaUpload);
+        }
         if (dmaKind < 2)
         {
             processorWaitUntil = dmaEnd;
@@ -276,7 +300,7 @@ public sealed class GenesisVdp : IVideoPorts, IVideoTiming
             {
                 if ((code & 0x10) != 0)
                 {
-                    memory.WriteVram(address ^ 1, memory.ReadVram(dmaSource ^ 1));
+                    memory.CopyVram(address ^ 1, dmaSource ^ 1);
                     dmaSource = (dmaSource + 1) & 0xFFFF;
                     address += (ushort)registers.AutoIncrement;
                 }
@@ -459,6 +483,17 @@ public sealed class GenesisVdp : IVideoPorts, IVideoTiming
     private long SlotCycles(int[] slots, int slotIndex)
     {
         return (slotIndex / slots.Length * 3420L) + slots[slotIndex % slots.Length];
+    }
+
+    private VideoTarget Target()
+    {
+        return (code & 0xF) switch
+        {
+            1 => VideoTarget.Vram,
+            3 => VideoTarget.Cram,
+            5 => VideoTarget.Vsram,
+            _ => VideoTarget.None
+        };
     }
 
     private int VsramReadAddress()

@@ -1,0 +1,101 @@
+CURRENT TASK: uploads with an origin, and extraction of the drawn graphics to editable PNG files
+STATUS: done
+
+Why
+  Roadmap step 11 (picture from resources). The VDP now sits behind IVideoPorts and IVideoMemory
+  (resources.history/task.vdp-behind-interfaces.txt). The next thing a person wants is the game's graphics as files
+  they can open and edit. That needs two things the runtime does not know yet: where each VRAM byte came from (its
+  upload), and which uploads the game actually draws as patterns. This task records both and writes the files. It
+  does not load them back; drawing and play stay exactly as they are.
+
+Uploads and origins (src/GenesisRecompiler.Runtime/Video/)
+  1. IVideoMemory gains BeginUpload(VideoUpload upload) and CopyVram(destination, source). GenesisVdp announces an
+     upload before it writes: a run of data-port writes (a run ends at the next control-port write), a DMA from the
+     68000 bus (announced again on every line the DMA continues), a fill, a VRAM copy. CopyVram replaces
+     WriteVram(destination, ReadVram(source)) with the same bytes. VideoMemory ignores BeginUpload: play costs nothing.
+  2. VideoUploadRecorder, a decorator on IVideoMemory, wired only when graphics are extracted. It keeps, per VRAM byte,
+     the upload and the offset inside it. Copy moves the origin with the byte; fill gives its own.
+  3. An upload is named when it ends:
+     - DMA from the cartridge area (below 0x400000): rom-SOURCE-LENGTH in hex bytes (rom-0A1B20-0400);
+     - DMA from RAM or a data-port run: ram- and the first 8 hex digits of the SHA-1 of its bytes (ram-3F2A91C0);
+     - fill: fill-VALUE; a copy has no name of its own.
+     Uploads with the same name are one resource: the first one keeps its bytes, later ones point to it, so memory
+     stays bounded by the distinct graphics a run meets.
+  4. At the end of every frame the recorder looks at what was drawn, through console.Video only: the visible cells of
+     plane A and plane B (per line, with the line and column scroll), the window cells inside the window area, and the
+     sprites on screen. A tile owned by one upload (more than 16 of its 32 bytes, at consistent offsets) marks that
+     upload as a pattern upload, with the palette line it was drawn with. The palette kept is the best one seen (most
+     distinct colours, then brightest), so a graphic first drawn during a fade from black keeps its real colours.
+     Where each tile was first drawn on screen (in the first frame the upload is drawn) is kept as its placement.
+     A tile from fills only, or repeating a short upload (VRAM copy patterns), counts as filled. Any other tile with no
+     owner is a composed tile, named by the SHA-1 of its 32 bytes (tile-XXXXXXXX), with its own palette and placement.
+
+Extraction (src/GenesisRecompiler.Host/)
+  5. `NAME --extract SCRIPT_FILE RESOURCES_FOLDER [ROM_FILE]` runs a button script windowless and writes; F12 in the
+     window writes the same into resources/ next to the game, for what was drawn since the game started.
+     - graphics/ORIGIN.png: every pattern upload whose bytes went to consecutive VRAM (auto-increment 2), 4-bit
+       indexed, PLTE from its palette, index 0 transparent (tRNS). Placed tiles sit where they were drawn (a sprite
+       comes out assembled), the rest follow below, 16 per row, in upload order; graphics/ORIGIN.layout.txt then
+       lists "tile N x X y Y" for every tile;
+     - graphics/composed-XXXXXXXX.png and .layout.txt: the composed tiles new to this folder, one sheet per palette,
+       placed the same way; the layout lists tile-XXXXXXXX x X y Y;
+     - palettes/palette-XXXXXXXX.txt: 16 lines of #RRGGBB, named by the SHA-1 of those lines (CRAM uploads are mostly
+       fades computed in RAM, so their origin does not name a palette);
+     - resources.txt: one line per graphic, sheet and composed tile: name, kind, VRAM destination, bytes, tiles, first
+       frame drawn, palette, palette line.
+     An existing file is never overwritten; resources.txt only gains lines for origins it does not list yet.
+     The command prints the coverage: graphics and palettes written, already present, mixed tiles skipped.
+  6. The generated .gitignore gains resources/ (extracted from a ROM, so never committed with the game project).
+
+Checks (fast tests)
+  - video_uploads_should_name_a_rom_dma_by_source_address_and_length
+  - video_uploads_should_name_a_data_port_run_by_the_sha1_of_its_bytes_and_end_it_at_a_new_address
+  - video_uploads_should_keep_the_origin_through_vram_copy_and_give_a_fill_its_own
+  - resource_extraction_should_write_an_indexed_png_and_palette_for_each_upload_drawn_as_tiles: a hand-assembled
+    program writes a palette, tiles and plane cells; the PNG read back has the tile indices, 16 tiles per row, and the
+    palette colours
+  - resource_extraction_should_never_overwrite_an_existing_file
+  - the existing tests stay green and in seconds; project_writer test compiles the new sources
+  Local only:
+  - Earthworm Jim: extract with the long button script; the shots of the same run stay equal to the baseline;
+    open some PNGs and look; write the coverage below.
+  - Uncharted Waters II: the same.
+  - Play speed with F12 extraction wired in is not slower to the eye; script run time before and after written below.
+
+Done when
+  The checks pass, both local games give a resources folder whose PNGs open in an image editor and look like the
+  game's graphics, and the shots are unchanged.
+
+Not in this task
+  - Loading the files back (the next task: SceneRenderer draws from the views, then takes pixels from the files).
+  - Names for origins (resources/names.txt), true colour, larger PNGs.
+  - Sound resources.
+
+PROGRESS
+  Done. Tests (55 green, about 7.5 s): video_uploads_should_name_a_rom_dma_by_source_address_and_length,
+  video_uploads_should_name_a_data_port_run_by_the_sha1_of_its_bytes_and_end_it_at_a_new_address,
+  video_uploads_should_keep_the_origin_through_vram_copy_and_give_a_fill_its_own,
+  resource_extraction_should_write_an_indexed_png_and_palette_for_each_upload_drawn_as_tiles,
+  resource_extraction_should_keep_a_tile_whose_first_word_is_written_again_after_its_upload,
+  resource_extraction_should_collect_tiles_written_word_by_word_into_a_composed_sheet,
+  resource_extraction_should_keep_the_palette_with_the_most_colours_a_graphic_was_drawn_with,
+  resource_extraction_should_assemble_a_sprite_as_it_was_drawn,
+  resource_extraction_should_never_overwrite_an_existing_file. The tests reference GenesisRecompiler.Host now.
+  What the local games taught (each became a test before the fix):
+  - Uncharted Waters II DMAs each tile from RAM, then writes its first word again through the data port (the usual
+    workaround for the first-word DMA bug): hence "owned by the majority of bytes", not "all 32 bytes".
+  - It also writes many tiles word by word, one address command per word, so no upload owns them: composed tiles.
+  - It clears VRAM with fills that are still running at frame end and builds solid tiles by VRAM copy of one word:
+    counted as filled.
+  - Both games fade in from black, so "first palette wins" gave black PNGs: best palette kept instead.
+  - Sprite tiles are stored column by column, so a plain 16-per-row grid scrambled Jim: placement by first screen
+    position.
+  Local runs (button script of 4381 frames, extract mode; the 61 shots of each run equal the baseline SHA-1s):
+    Earthworm Jim: 686 graphics (680 DMA from ROM, named rom-SOURCE-LENGTH, mostly Jim's animation frames, now
+      assembled), 1 composed sheet with 2 tiles, 6 palettes; 266 filled tile draws. 11.3 s against 9.5 s for
+      --script (recording costs about 15 percent; play runs at 60 frames per second either way).
+    Uncharted Waters II: 19 graphics, 1672 composed tiles in 15 sheets (the intro ship and the title sun come out
+      as whole pictures), 18 palettes; 3308 filled tile draws. 9.1 s against 7.2 s.
+  Extracted into ../earthworm-jim-as-csharp/resources (gitignored there). F12 in the window was built but not pressed
+  by a person yet. Big multi-screen uploads (Earthworm Jim's boot upload of 806 tiles) are only partly placed: the
+  tiles not drawn in their first frame follow in upload order.

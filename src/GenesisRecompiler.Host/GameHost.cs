@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using GenesisRecompiler.Runtime;
 using GenesisRecompiler.Runtime.Hardware;
+using GenesisRecompiler.Runtime.Video;
 
 namespace GenesisRecompiler.Host;
 
@@ -14,6 +15,8 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
     private const string DefaultRom = "rom.bin";
     private const string SettingsFile = "input.settings";
     private const string CrashReport = "crash.txt";
+    private const string ResourcesFolder = "resources";
+    private const string ShotsFolder = "shots";
 
     public int Main(string[] args)
     {
@@ -22,6 +25,8 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
             [] => Play(DefaultRom),
             ["--script", var scriptPath, var outputFolder] => Script(DefaultRom, scriptPath, outputFolder),
             ["--script", var scriptPath, var outputFolder, var romPath] => Script(romPath, scriptPath, outputFolder),
+            ["--extract", var scriptPath, var resourcesFolder] => Extract(DefaultRom, scriptPath, resourcesFolder),
+            ["--extract", var scriptPath, var resourcesFolder, var romPath] => Extract(romPath, scriptPath, resourcesFolder),
             [var romPath] when romPath.StartsWith("--") is false => Play(romPath),
             _ => Usage()
         };
@@ -33,6 +38,9 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
             {title}
               [ROM_FILE]                                   play in a window; ROM_FILE defaults to {DefaultRom}
               --script SCRIPT_FILE OUTPUT_FOLDER [ROM_FILE] run a button script without a window, write PNG shots and count video port accesses
+              --extract SCRIPT_FILE RESOURCES_FOLDER [ROM_FILE] run a button script without a window and write the graphics
+                                                           it drew as indexed PNGs and palettes (shots go to RESOURCES_FOLDER/{ShotsFolder})
+            in the window F12 writes the graphics drawn since the start into {ResourcesFolder}/ next to ROM_FILE
             """);
         return 2;
     }
@@ -89,6 +97,8 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
         using var audio = OpenAudio();
         var console = Start(rom, savePath, audio);
         var saved = console.Bus.Sram.ToArray();
+        var uploads = console.RecordUploads();
+        var resources = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(romPath))!, ResourcesFolder);
         var clock = Stopwatch.StartNew();
         var shownFrames = 0L;
         console.FrameCompleted = () =>
@@ -96,6 +106,11 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
             if (window.PollControls() is false)
             {
                 throw new OperationCanceledException();
+            }
+
+            if (controls.TakeKeyPress(Sdl.KeyF12))
+            {
+                Console.WriteLine(new ResourceExtractor().Write(uploads, resources).Report(resources));
             }
 
             console.SetButtons(controls.AdvanceTick().Held, GenesisButtons.None);
@@ -129,6 +144,16 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
 
     private int Script(string romPath, string scriptPath, string outputFolder)
     {
+        return RunScript(romPath, scriptPath, outputFolder, null);
+    }
+
+    private int Extract(string romPath, string scriptPath, string resourcesFolder)
+    {
+        return RunScript(romPath, scriptPath, Path.Combine(resourcesFolder, ShotsFolder), resourcesFolder);
+    }
+
+    private int RunScript(string romPath, string scriptPath, string outputFolder, string? resourcesFolder)
+    {
         var rom = LoadRom(romPath);
         if (rom is null)
         {
@@ -138,6 +163,12 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
         var script = new ButtonScript(File.ReadAllLines(scriptPath));
         var console = new GenesisConsole(rom, createProgram);
         var videoAccesses = console.CountVideoAccesses();
+        VideoUploadRecorder? uploads = null;
+        if (resourcesFolder is not null)
+        {
+            uploads = console.RecordUploads();
+        }
+
         var png = new PngWriter();
         var shots = 0;
         void Shoot(string name)
@@ -170,6 +201,10 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
 
         Console.WriteLine($"script ran {console.Frames} frames; {shots} shots in {outputFolder}");
         Console.WriteLine(videoAccesses.Report());
+        if (uploads is not null && resourcesFolder is not null)
+        {
+            Console.WriteLine(new ResourceExtractor().Write(uploads, resourcesFolder).Report(resourcesFolder));
+        }
         return result;
     }
 

@@ -35,6 +35,7 @@ internal sealed class Sdl
     public const int KeyEscape = 27;
     public const int KeyF5 = 62 | (1 << 30);
     public const int KeyF6 = 63 | (1 << 30);
+    public const int KeyF12 = 69 | (1 << 30);
 
     static Sdl()
     {

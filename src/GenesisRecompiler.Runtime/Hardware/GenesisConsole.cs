@@ -20,6 +20,7 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
     private readonly GenesisVdp vdp;
     private readonly VideoRegisters registers;
     private IVideoTiming videoTiming;
+    private VideoUploadRecorder? uploadRecorder;
     private readonly List<(long Time, Action Action)> events = [];
     private int nextEvent;
     private long cycles;
@@ -92,6 +93,13 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
         Bus.VideoTiming = counting;
         videoTiming = counting;
         return counting;
+    }
+
+    public VideoUploadRecorder RecordUploads()
+    {
+        uploadRecorder ??= new VideoUploadRecorder(VideoMemory);
+        vdp.Memory = uploadRecorder;
+        return uploadRecorder;
     }
 
     public void Run()
@@ -300,6 +308,7 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
         frameStart += MasterCyclesPerFrame;
         firstFrame = false;
         Frames++;
+        uploadRecorder?.MarkDrawn(Video, Frames);
         FrameCompleted?.Invoke();
         BeginFrame();
     }

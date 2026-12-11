@@ -9,10 +9,16 @@ public sealed class ConsoleProgram
 {
     public GenesisConsole RunFrames(byte[] rom, int frames, GenesisButtons buttons = GenesisButtons.None)
     {
+        return RunFrames(rom, frames, _ => { }, buttons);
+    }
+
+    public GenesisConsole RunFrames(byte[] rom, int frames, Action<GenesisConsole> prepare, GenesisButtons buttons = GenesisButtons.None)
+    {
         var source = new RoutineWriter().Write(new RoutineDiscovery().Discover(rom), "RecompiledProgram");
         var program = new InMemoryCompiler().Compile(source).GetType("RecompiledProgram")!;
         var console = new GenesisConsole(rom, machine => (IRecompiledProgram)Activator.CreateInstance(program, machine)!);
         console.SetButtons(buttons, GenesisButtons.None);
+        prepare(console);
         console.FrameCompleted = () =>
         {
             if (console.Frames >= frames)

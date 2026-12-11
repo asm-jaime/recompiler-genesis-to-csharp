@@ -20,6 +20,15 @@ public sealed class VideoMemory : IVideoMemory
     public Action<int, byte>? RegisterWritten { get; set; }
     public Action<int, ushort>? ColorWriting { get; set; }
 
+    public void BeginUpload(VideoUpload upload)
+    {
+    }
+
+    public void CopyVram(int destination, int source)
+    {
+        WriteVram(destination, Vram[source]);
+    }
+
     public void WriteVram(int address, byte value)
     {
         Vram[address] = value;

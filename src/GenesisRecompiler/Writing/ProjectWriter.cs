@@ -25,7 +25,7 @@ public sealed class ProjectWriter
             [$"Recompiled/{ProgramClass}.cs"] = new RoutineWriter().Write(map, ProgramClass),
             ["Usings.cs"] = UsingsFile(),
             ["Directory.Build.props"] = "<Project>\n</Project>\n",
-            [".gitignore"] = "bin/\nobj/\nartifacts/\n*.bin\n*.sram\ncrash.txt\ninput.settings\ncommand.release.settings\n",
+            [".gitignore"] = "bin/\nobj/\nartifacts/\n*.bin\n*.sram\ncrash.txt\ninput.settings\ncommand.release.settings\nresources/\n",
         };
         foreach (var (path, content) in new ProjectCommands(projectName, title).Files())
         {

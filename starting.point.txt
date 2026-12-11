@@ -33,6 +33,8 @@ How it works
               for DMA waits); GenesisVdp decodes the port protocol and writes VideoMemory, the one store of VRAM,
               CRAM, VSRAM, registers and sprite cache; VideoClock is the console's clock; console.Video (VideoScene)
               reads palettes, patterns, planes, window, sprites and scroll as typed views through the registers.
+              VideoUploadRecorder (extraction only) remembers the upload behind every VRAM byte and which uploads are
+              drawn; ResourceExtractor (Host) writes them as indexed PNGs with layouts and palettes.
   Host        SDL2 window, sound and pads, input settings, button scripts that run windowless and write PNGs.
   Project     genesis-recompile ROM_FILE OUTPUT_FOLDER [NAME] writes a stand-alone C# project: the recompiled
               class, Program.cs, its own copy of the Runtime and Host sources, play and release commands. The ROM
@@ -59,6 +61,8 @@ Run
   dotnet run --project src/GenesisRecompiler.Cli -- GAME.bin OUT      then: dotnet run -c Release --project OUT -- GAME.bin
   dotnet OUT/bin/Release/net10.0/NAME.dll --script SCRIPT SHOTS GAME.bin   windowless, PNG shots (wait/press/shot),
                                                                          prints the video port counts
+  dotnet OUT/bin/Release/net10.0/NAME.dll --extract SCRIPT RESOURCES GAME.bin  writes the graphics drawn as editable
+                                                                         PNGs (never overwrites); F12 in the window too
   In the generated project: command.play.sh (or .ps1) plays rom.bin from its folder; command.release.sh publishes
   a self-contained build with SDL2.dll, play.bat and rom.bin to a folder or an ssh target set in
   command.release.settings (target_host, target_folder; both gitignored there).
