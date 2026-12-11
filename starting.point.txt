@@ -73,7 +73,7 @@ Local games (never in the repository)
   Uncharted Waters II: ../uncharted-waters-nh2-as-csharp/uwnh2.bin.
 
 Examples (a separate repository)
-  ../recompiler-genesis-examples: free homebrew ROMs in roms/, and the generated C# project of each game once it
+  ../recompiler-genesis-examples: free homebrew ROMs in resources.roms/, and the generated C# project of each game once it
   plays (roadmap step 9). Free to redistribute, so a test may copy one ROM into fixtures/.
 
 Where it came from
