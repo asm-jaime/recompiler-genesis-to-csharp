@@ -66,8 +66,8 @@ Checks (fast tests, hand-assembled programs like SceneRendererTests and Resource
   - resource_loading_should_leave_video_memory_as_the_game_wrote_it (ReadVram, ReadCram, status reads unchanged)
   - the existing tests stay green and in seconds; the project writer test compiles the new sources
   Local only:
-  - artifacts/baseline/run-shots.sh with --original: four "shots equal". Then the same scripts with the unchanged
-    resources folders of both games loaded: four "shots equal" again, and the loaded/refused counts written below.
+  - Earthworm Jim only: the short and long scripts with --original: two "shots equal". Then the same scripts with
+    its unchanged resources folder loaded: two "shots equal" again, and the loaded/refused counts written below.
   - Edit one graphic of Earthworm Jim (for example swap two indices in one animation frame of Jim), run the short
     script: only the shots where that graphic is drawn change, and they change only there. Look at them.
   - Play speed with resources loaded, timings written below.
@@ -85,7 +85,7 @@ Steps
      and one line on resources loaded next to the ROM.
 
 Done when
-  The checks pass, both local games draw the baseline shots with their unchanged resources loaded and with
+  The checks pass, Earthworm Jim draws the baseline shots with its unchanged resources loaded and with
   --original, an edited Earthworm Jim graphic shows on screen where and only where the game draws it, and the
   timings are written below.
 
@@ -102,14 +102,13 @@ Start
   src/GenesisRecompiler.Host/ResourceExtractor.cs, IndexedPngWriter.cs, GameHost.cs, and
   tests/GenesisRecompiler.Tests/SceneRendererTests.cs, ResourceExtractionTests.cs, IndexedPngReader.cs.
   Run `dotnet test tests/GenesisRecompiler.Tests` (72 green, about 10 s) and
-  `artifacts/baseline/run-shots.sh /tmp/resources-check` (four "shots equal") before the first change.
-  Local games: ../earthworm-jim-as-csharp (rom.bin and an extracted resources/ there) and
-  ../uncharted-waters-nh2-as-csharp/uwnh2.bin. Careful: ../uncharted-waters-nh2-as-csharp/resources/ is that
-  project's own folder (graphics/, palettes/, maps/, no resources.txt), not an extraction. Never extract into it or
-  write next to that ROM: copy uwnh2.bin to a scratch folder (for example /tmp/uw2-game/uwnh2.bin), extract there
-  with the long script, and point run-shots.sh at that copy. Loading only reads a folder that holds resources.txt.
-  Note: run-shots.sh runs the scripts with the ROM path of each game, so once loading exists it loads the resources/
-  next to that ROM; add --original to it for the baseline run and keep a second run with the resources loaded.
+  the Earthworm Jim part of `artifacts/baseline/run-shots.sh` (ewj short and long: two "shots equal") before the
+  first change.
+  Local game: Earthworm Jim only, ../earthworm-jim-as-csharp (rom.bin and an extracted resources/ there).
+  Uncharted Waters II is out of this task: do not run, read or write anything in ../uncharted-waters-nh2-as-csharp
+  (other work goes on there; it gets its own task later). run-shots.sh runs both games, so limit it to ewj first.
+  Note: run-shots.sh runs the scripts with the ROM path, so once loading exists it loads the resources/ next to
+  rom.bin; add --original to it for the baseline run and keep a second run with the resources loaded.
 
 PROGRESS
   (none)
