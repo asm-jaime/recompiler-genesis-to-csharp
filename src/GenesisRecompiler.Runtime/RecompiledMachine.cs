@@ -1,3 +1,5 @@
+using GenesisRecompiler.Runtime.Video;
+
 namespace GenesisRecompiler.Runtime;
 
 public enum RecompiledSize
@@ -209,6 +211,28 @@ public sealed class RecompiledMachine
         var value = Read(source, size);
         LogicFlags(value, size);
         Write(destination, size, value);
+    }
+
+    public void SetVideoRegister(VideoRegister register, int value)
+    {
+        SetVideoRegister(register, value, Absolute(VideoPorts.Control));
+    }
+
+    public void SetVideoRegister(VideoRegister register, int value, RecompiledLocation port)
+    {
+        Move(RecompiledSize.Word, Immediate(0x8000u | ((uint)register << 8) | ((uint)value & 0xFF)), port);
+    }
+
+    public void SetVideoAddress(VideoAccess access, int address)
+    {
+        SetVideoAddress(access, address, Absolute(VideoPorts.Control));
+    }
+
+    public void SetVideoAddress(VideoAccess access, int address, RecompiledLocation port)
+    {
+        var code = (uint)access;
+        var command = ((code & 3) << 30) | ((uint)(address & 0x3FFF) << 16) | ((code >> 2) << 4) | (((uint)address >> 14) & 3);
+        Move(RecompiledSize.Long, Immediate(command), port);
     }
 
     public void MoveAddress(RecompiledSize size, RecompiledLocation source, int register)

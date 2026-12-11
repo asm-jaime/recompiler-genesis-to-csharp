@@ -1,4 +1,5 @@
 using GenesisRecompiler.Decoding;
+using GenesisRecompiler.Discovery;
 
 namespace GenesisRecompiler.Writing;
 
@@ -26,8 +27,14 @@ public sealed class RecompilerGap(Instruction instruction, string reason)
 public sealed class InstructionWriter(string machine)
 {
     private readonly VideoPortNames videoPorts = new();
+    private readonly VideoCommandNames videoCommands = new();
 
     public IReadOnlyList<string> Write(Instruction instruction, IControlTransfer transfer)
+    {
+        return Write(instruction, transfer, new AddressRegisterValues());
+    }
+
+    public IReadOnlyList<string> Write(Instruction instruction, IControlTransfer transfer, AddressRegisterValues registers)
     {
         if (instruction.Operation is Operation.Branch or Operation.BranchToSubroutine or Operation.DecrementAndBranch && (instruction.Target & 1) != 0)
         {
@@ -88,7 +95,7 @@ public sealed class InstructionWriter(string machine)
                 return statements;
         }
 
-        statements.AddRange(Plain(instruction));
+        statements.AddRange(Plain(instruction, registers));
         statements.AddRange(transfer.FallThrough(instruction.Next));
         return statements;
     }
@@ -103,7 +110,7 @@ public sealed class InstructionWriter(string machine)
         };
     }
 
-    private IEnumerable<string> Plain(Instruction instruction)
+    private IEnumerable<string> Plain(Instruction instruction, AddressRegisterValues registers)
     {
         var size = instruction.Size;
         var source = instruction.Source;
@@ -111,6 +118,7 @@ public sealed class InstructionWriter(string machine)
         return instruction.Operation switch
         {
             Operation.NoOperation => [],
+            Operation.Move when VideoCommand(instruction, registers) is { } command => [command],
             Operation.Move => [$"{machine}.Move({Size(size)}, {Location(source!, size)}, {Location(destination!, size)});"],
             Operation.MoveAddress when source is { Mode: AddressingMode.Immediate } && size == OperandSize.Long && videoPorts.Name(source.Value) is { } port =>
                 [$"{machine}.MoveAddress({Size(size)}, {machine}.Immediate({port}), {destination!.Register});"],
@@ -165,6 +173,39 @@ public sealed class InstructionWriter(string machine)
             Operation.MoveFromUserStack => [$"{machine}.MoveFromUserStack({destination!.Register});"],
             _ => throw new RecompilerGap(instruction, "the runtime has no operation for it")
         };
+    }
+
+    private string? VideoCommand(Instruction instruction, AddressRegisterValues registers)
+    {
+        if (instruction.Source is not { Mode: AddressingMode.Immediate } immediate || instruction.Destination is not { } destination)
+        {
+            return null;
+        }
+
+        var port = destination switch
+        {
+            { Mode: AddressingMode.AbsoluteLong or AddressingMode.AbsoluteShort, Value: 0xC00004 } => "",
+            { Mode: AddressingMode.AbsoluteLong or AddressingMode.AbsoluteShort } when videoCommands.IsControlPort(destination.Value) => $", {Location(destination, instruction.Size)}",
+            { Mode: AddressingMode.Indirect } when registers.Value(destination.Register) is { } held && videoCommands.IsControlPort(held) => $", {Location(destination, instruction.Size)}",
+            _ => null
+        };
+        if (port is null)
+        {
+            return null;
+        }
+
+        var call = instruction.Size switch
+        {
+            OperandSize.Word => videoCommands.RegisterWrite(immediate.Value),
+            OperandSize.Long => videoCommands.AddressCommand(immediate.Value),
+            _ => null
+        };
+        if (call is null)
+        {
+            return null;
+        }
+
+        return $"{machine}.{call}{port});";
     }
 
     private string Arithmetic(string verb, Instruction instruction)

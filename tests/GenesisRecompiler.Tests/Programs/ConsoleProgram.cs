@@ -21,7 +21,13 @@ public sealed class ConsoleProgram
     {
         var source = new RoutineWriter().Write(new RoutineDiscovery().Discover(rom), "RecompiledProgram");
         var program = new InMemoryCompiler().Compile(source).GetType("RecompiledProgram")!;
-        var console = new GenesisConsole(rom, machine => (IRecompiledProgram)Activator.CreateInstance(program, machine)!);
+        return RunFrames(rom, frames, machine => (IRecompiledProgram)Activator.CreateInstance(program, machine)!, prepare, frameCompleted, buttons);
+    }
+
+    public GenesisConsole RunFrames(byte[] rom, int frames, Func<RecompiledMachine, IRecompiledProgram> createProgram, Action<GenesisConsole> prepare,
+        Action<GenesisConsole> frameCompleted, GenesisButtons buttons = GenesisButtons.None)
+    {
+        var console = new GenesisConsole(rom, createProgram);
         console.SetButtons(buttons, GenesisButtons.None);
         prepare(console);
         console.FrameCompleted = () =>

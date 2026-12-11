@@ -24,6 +24,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../../tests.e2e/comparator/InterpretedProgram.cs" Link="Programs/InterpretedProgram.cs" />
     <None Include="../../fixtures/m68000/samples.json.bin" Link="Vectors/samples.json.bin" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

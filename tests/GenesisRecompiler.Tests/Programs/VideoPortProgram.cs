@@ -62,6 +62,12 @@ public sealed class VideoPortProgram
         return this;
     }
 
+    public VideoPortProgram Words(params ushort[] values)
+    {
+        words.AddRange(values);
+        return this;
+    }
+
     public VideoPortProgram WaitFrames(int frames)
     {
         return Wait(frames * InstructionPairsPerFrame);

@@ -1,6 +1,6 @@
 CURRENT TASK: the picture without raw VDP work: edited PNGs drawn in place of the ROM's patterns (stage 1), then the
   generated C# names its video ports (stage 2) and its video register and address commands (stage 3)
-STATUS: open, stage 1 done (task.examples-play is done: the six free example games play). The user asked
+STATUS: open, stages 1 to 3 done; only the regeneration of the user's local game is left (task.examples-play is done: the six free example games play). The user asked
   (2026-12-11) for everything needed to get rid of the VDP in one session: stages 1 to 3 below, in order, each
   committed when its checks pass. Stage 1 is the loading task as planned; stages 2 and 3 follow it.
 
@@ -177,5 +177,19 @@ PROGRESS
     and "resources in .../resources: 5 graphics, 1 composed tiles loaded; 1 files refused"; shots showed the edits,
     the refused tank kept its original look; --original drew the original. How-to: NAME explained, the extract
     command for a ROM elsewhere, the report line, partial tiles.
+  Stage 2 done (2026-12-12): VideoPorts in the runtime, VideoPortNames in the writer. compare-examples.sh: every
+    game "interpreter: equal for 1011 frames"; run-examples.sh: every game "shots equal". tank-battle: 199 port
+    literals named, none left as 0xC0000x. instruction_writer_should_name_the_video_control_port now writes a data
+    register to the port: its first form (move.w #$8164) is a register write named by stage 3.
+  Stage 3 done (2026-12-12): VideoRegister, VideoAccess, RecompiledMachine.SetVideoRegister/SetVideoAddress (the same
+    Move with the rebuilt immediate, to the default control port or the operand given); RoutineWriter tracks lea and
+    movea.l of a port per straight run of instructions (forgotten at labels, resume points, calls, jumps, traps).
+    The equality test against the reference interpreter on GenesisConsole fails when SetVideoAddress builds a wrong
+    command (checked once by breaking it). Gates as in stage 2: all equal. Named control port writes per example game
+    (named / control port writes left as Move, all computed values): battle-4tris 28/96, breakout 32/111, pong 31/46,
+    snake 28/44, space-shooter 31/75, tank-battle 33/64. The remaining moves write a register or a computed command
+    (or.w #$8C00,d0 then move.w d0,(a0)), or go through an address register loaded elsewhere.
+    The emulator differences compare-examples.sh reports (tank-battle: picture 932, RAM 1001, sound 999 frames) are the
+    same at dc031a8, before this task.
   - Not done: regenerating ../earthworm-jim-as-csharp. The Start section forbids touching the sibling project of a
     commercial game while Done when asks for it; left for the user to decide.

@@ -136,7 +136,7 @@ public sealed class RoutineWriter
         }
 
         CollectLabels(routine, transfer);
-        var body = WriteInstructions(routine, transfer);
+        var body = WriteInstructions(routine, transfer, new HashSet<uint>(labels.Concat(resumePoints)));
         WriteSignature(source, routine, resumePoints, labels, transfer);
         if (startsBelowEntry)
         {
@@ -206,22 +206,44 @@ public sealed class RoutineWriter
 
     private void CollectLabels(Routine routine, RoutineTransfer transfer)
     {
-        WriteInstructions(routine, transfer);
+        WriteInstructions(routine, transfer, new HashSet<uint>());
     }
 
-    private List<List<string>> WriteInstructions(Routine routine, RoutineTransfer transfer)
+    private List<List<string>> WriteInstructions(Routine routine, RoutineTransfer transfer, IReadOnlySet<uint> joins)
     {
         var body = new List<List<string>>();
+        var registers = new AddressRegisterValues();
         for (var index = 0; index < routine.Instructions.Count; index++)
         {
             var instruction = routine.Instructions[index];
+            if (joins.Contains(instruction.Address) || index > 0 && ForgetsRegisters(routine.Instructions[index - 1]))
+            {
+                registers = new AddressRegisterValues();
+            }
+
             transfer.Following = Following(routine, index);
             var statements = new List<string> { $"machine.Instruction(0x{instruction.Address:X});" };
-            statements.AddRange(Statements(instruction, transfer));
+            statements.AddRange(Statements(instruction, transfer, registers));
             body.Add(statements);
+            registers.Update(instruction, LoadedAddress(instruction));
         }
 
         return body;
+    }
+
+    private bool ForgetsRegisters(Instruction instruction)
+    {
+        return EndsBlock(instruction) || instruction.Operation is Operation.Trap or Operation.TrapOnOverflow or Operation.Stop;
+    }
+
+    private uint? LoadedAddress(Instruction instruction)
+    {
+        return instruction switch
+        {
+            { Operation: Operation.LoadEffectiveAddress, Source.Mode: AddressingMode.AbsoluteLong or AddressingMode.AbsoluteShort } => instruction.Source.Value,
+            { Operation: Operation.MoveAddress, Size: OperandSize.Long, Source.Mode: AddressingMode.Immediate } => instruction.Source.Value,
+            _ => null
+        };
     }
 
     private uint? Following(Routine routine, int index)
@@ -234,11 +256,11 @@ public sealed class RoutineWriter
         return null;
     }
 
-    private IReadOnlyList<string> Statements(Instruction instruction, RoutineTransfer transfer)
+    private IReadOnlyList<string> Statements(Instruction instruction, RoutineTransfer transfer, AddressRegisterValues registers)
     {
         try
         {
-            return instructionWriter.Write(instruction, transfer);
+            return instructionWriter.Write(instruction, transfer, registers);
         }
         catch (RecompilerGap gap)
         {

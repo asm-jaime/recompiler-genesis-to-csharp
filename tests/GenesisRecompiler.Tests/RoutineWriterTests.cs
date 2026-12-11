@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using FluentAssertions;
 using GenesisRecompiler.Discovery;
+using GenesisRecompiler.Runtime;
 using GenesisRecompiler.Tests.Programs;
 using GenesisRecompiler.Writing;
 
@@ -233,5 +234,68 @@ public sealed class RoutineWriterTests
         // Assert
         source.Should().Contain("throw new NotSupportedException(\"000202 Illegal is not recompiled: the runtime has no operation for it\");");
         new InMemoryCompiler().Compile(source).GetType("RecompiledProgram").Should().NotBeNull();
+    }
+
+    [Test]
+    public void routine_writer_should_name_video_commands_through_an_address_register_only_while_it_holds_the_control_port()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x00000200)
+            .Words(0x200, 0x4DF9, 0x00C0, 0x0004, 0x3CBC, 0x8164, 0x6100, 0x0014, 0x3CBC, 0x8174, 0x4E75)
+            .Words(0x220, 0x4E75);
+        var map = new RoutineDiscovery().Discover(rom.Bytes);
+
+        // Act
+        var source = new RoutineWriter().Write(map, "RecompiledProgram");
+
+        // Assert
+        source.Should().Contain("machine.SetVideoRegister(VideoRegister.ModeSet2, 0x64, machine.Indirect(6));")
+            .And.Contain("machine.Move(RecompiledSize.Word, machine.Immediate(0x8174), machine.Indirect(6));");
+    }
+
+    [Test]
+    public void recompiled_routines_should_equal_the_reference_when_named_video_commands_set_registers_and_addresses()
+    {
+        // Arrange
+        var rom = new VideoPortProgram()
+            .Register(0, 0x04).Register(1, 0x14).Words(0x40F9, 0x00FF, 0x0000)
+            .Register(15, 0x02).Register(12, 0x81).Register(7, 0x21)
+            .VramWrite(0x20).Words(0x40F9, 0x00FF, 0x0002).Data(0x1234, 0x5678, 0x9ABC)
+            .Words(0x4DF9, 0x00C0, 0x0004)
+            .Words(0x2CBC, 0xC000, 0x0000, 0x40F9, 0x00FF, 0x0004).Data(0x0EEE, 0x00E0, 0x0E00)
+            .Words(0x3CBC, 0x8F01, 0x3CBC, 0x9310, 0x3CBC, 0x9400, 0x3CBC, 0x9780)
+            .Words(0x2CBC, 0x4100, 0x0080, 0x40F9, 0x00FF, 0x0006).Data(0xAB00)
+            .WaitFrames(1)
+            .Words(0x3CBC, 0x8F02)
+            .VsramWrite(0x02).Data(0x0010, 0x0020)
+            .Words(0x7000, 0x44FC, 0x0000)
+            .Register(1, 0x54).Words(0x40F9, 0x00FF, 0x0008)
+            .Build();
+        var source = new RoutineWriter().Write(new RoutineDiscovery().Discover(rom), "RecompiledProgram");
+
+        // Act
+        var recompiled = new ConsoleProgram().RunFrames(rom, 3);
+        var interpreted = new ConsoleProgram().RunFrames(rom, 3, machine => new GenesisRecompiler.Comparator.InterpretedProgram(machine), _ => { }, _ => { });
+
+        // Assert
+        source.Should().Contain("machine.SetVideoRegister(VideoRegister.ModeSet2, 0x14);")
+            .And.Contain("machine.SetVideoAddress(VideoAccess.VramWrite, 0x0020);")
+            .And.Contain("machine.SetVideoAddress(VideoAccess.CramWrite, 0x0000, machine.Indirect(6));")
+            .And.Contain("machine.SetVideoRegister(VideoRegister.DmaSourceHigh, 0x80, machine.Indirect(6));")
+            .And.Contain("machine.SetVideoAddress(VideoAccess.VramDma, 0x0100, machine.Indirect(6));")
+            .And.Contain("machine.SetVideoAddress(VideoAccess.VsramWrite, 0x0002);");
+        var video = recompiled.VideoMemory;
+        var reference = interpreted.VideoMemory;
+        Enumerable.Range(0, 0x10000).Select(video.ReadVram).Should().Equal(Enumerable.Range(0, 0x10000).Select(reference.ReadVram));
+        Enumerable.Range(0, 64).Select(index => video.ReadCram(index * 2)).Should().Equal(Enumerable.Range(0, 64).Select(index => reference.ReadCram(index * 2)));
+        Enumerable.Range(0, 40).Select(index => video.ReadVsram(index * 2)).Should().Equal(Enumerable.Range(0, 40).Select(index => reference.ReadVsram(index * 2)));
+        Enumerable.Range(0, 24).Select(register => video.ReadRegister(register)).Should().Equal(Enumerable.Range(0, 24).Select(register => reference.ReadRegister(register)));
+        recompiled.Bus.Ram.Should().Equal(interpreted.Bus.Ram);
+        recompiled.Machine.DataRegisters.Should().Equal(interpreted.Machine.DataRegisters);
+        recompiled.Machine.AddressRegisters.Should().Equal(interpreted.Machine.AddressRegisters);
+        recompiled.Machine.Status.Should().Be(interpreted.Machine.Status);
+        (video.ReadVram(0x21), video.ReadVram(0x108), video.ReadVsram(4)).Should().Be(((byte)0x34, (byte)0xAB, (ushort)0x0020));
+        new[] { 0, 2, 4, 8 }.Select(offset => recompiled.Bus.Ram[offset] << 8 | recompiled.Bus.Ram[offset + 1]).Should().Equal(0x2708, 0x2700, 0x2708, 0x2708);
     }
 }
