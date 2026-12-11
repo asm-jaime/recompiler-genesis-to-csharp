@@ -457,9 +457,14 @@ public sealed class VideoUploadRecorder : IVideoMemory
         }
         if (TileChanged is not null)
         {
-            foreach (var tile in record.VramAddresses.Select(address => address / BytesPerTile).Distinct())
+            var changed = -1;
+            foreach (var address in record.VramAddresses)
             {
-                TileChanged(tile);
+                if (address / BytesPerTile != changed)
+                {
+                    changed = address / BytesPerTile;
+                    TileChanged(changed);
+                }
             }
         }
         record.VramAddresses.Clear();

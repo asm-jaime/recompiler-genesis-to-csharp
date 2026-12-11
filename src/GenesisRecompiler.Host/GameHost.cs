@@ -17,10 +17,14 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
     private const string CrashReport = "crash.txt";
     private const string ResourcesFolder = "resources";
     private const string ShotsFolder = "shots";
+    private const string ResourceIndex = "resources.txt";
+    private const string OriginalOption = "--original";
+    private bool original;
 
     public int Main(string[] args)
     {
-        return args switch
+        original = args.Contains(OriginalOption);
+        return args.Where(argument => argument != OriginalOption).ToArray() switch
         {
             [] => Play(DefaultRom),
             ["--script", var scriptPath, var outputFolder] => Script(DefaultRom, scriptPath, outputFolder),
@@ -36,11 +40,13 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
     {
         Console.Error.WriteLine($"""
             {title}
-              [ROM_FILE]                                   play in a window; ROM_FILE defaults to {DefaultRom}
+              [--original] [ROM_FILE]                      play in a window; ROM_FILE defaults to {DefaultRom}
               --script SCRIPT_FILE OUTPUT_FOLDER [ROM_FILE] run a button script without a window, write PNG shots and count video port accesses
               --extract SCRIPT_FILE RESOURCES_FOLDER [ROM_FILE] run a button script without a window and write the graphics
                                                            it drew as indexed PNGs and palettes (shots go to RESOURCES_FOLDER/{ShotsFolder})
             in the window F12 writes the graphics drawn since the start into {ResourcesFolder}/ next to ROM_FILE
+            play and --script draw the edited graphics of {ResourcesFolder}/ next to ROM_FILE when it holds {ResourceIndex};
+            --original draws the game's own graphics instead
             """);
         return 2;
     }
@@ -98,6 +104,7 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
         var console = Start(rom, savePath, audio);
         var saved = console.Bus.Sram.ToArray();
         var uploads = console.RecordUploads();
+        LoadResources(console, romPath);
         var resources = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(romPath))!, ResourcesFolder);
         var clock = Stopwatch.StartNew();
         var shownFrames = 0L;
@@ -164,9 +171,14 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
         var console = new GenesisConsole(rom, createProgram);
         var videoAccesses = console.CountVideoAccesses();
         VideoUploadRecorder? uploads = null;
+        ReplacedPatterns? replaced = null;
         if (resourcesFolder is not null)
         {
             uploads = console.RecordUploads();
+        }
+        else
+        {
+            replaced = LoadResources(console, romPath);
         }
 
         var png = new PngWriter();
@@ -201,11 +213,33 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
 
         Console.WriteLine($"script ran {console.Frames} frames; {shots} shots in {outputFolder}");
         Console.WriteLine(videoAccesses.Report());
+        if (replaced is not null)
+        {
+            Console.WriteLine($"pixels drawn from edited graphics: {replaced.ReplacedPixels}");
+        }
         if (uploads is not null && resourcesFolder is not null)
         {
             Console.WriteLine(new ResourceExtractor().Write(uploads, resourcesFolder).Report(resourcesFolder));
         }
         return result;
+    }
+
+    private ReplacedPatterns? LoadResources(GenesisConsole console, string romPath)
+    {
+        var folder = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(romPath))!, ResourcesFolder);
+        if (original || File.Exists(Path.Combine(folder, ResourceIndex)) is false)
+        {
+            return null;
+        }
+
+        var loading = new ResourceLoader().Load(folder);
+        foreach (var refusal in loading.Refusals)
+        {
+            Console.Error.WriteLine(refusal);
+        }
+
+        Console.WriteLine(loading.Report(folder));
+        return console.DrawArtwork(loading.Artwork);
     }
 
     private int Run(GenesisConsole console)

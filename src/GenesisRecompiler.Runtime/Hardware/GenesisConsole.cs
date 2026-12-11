@@ -21,6 +21,7 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
     private readonly VideoRegisters registers;
     private IVideoTiming videoTiming;
     private VideoUploadRecorder? uploadRecorder;
+    private bool markUploadsDrawn;
     private readonly List<(long Time, Action Action)> events = [];
     private int nextEvent;
     private long cycles;
@@ -97,16 +98,22 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
 
     public VideoUploadRecorder RecordUploads()
     {
-        uploadRecorder ??= new VideoUploadRecorder(VideoMemory);
-        vdp.Memory = uploadRecorder;
-        return uploadRecorder;
+        markUploadsDrawn = true;
+        return UploadRecorder();
     }
 
     public ReplacedPatterns DrawArtwork(PatternArtwork artwork)
     {
-        var replaced = new ReplacedPatterns(RecordUploads(), Video.Patterns, artwork);
+        var replaced = new ReplacedPatterns(UploadRecorder(), Video.Patterns, artwork);
         Renderer.Patterns = replaced;
         return replaced;
+    }
+
+    private VideoUploadRecorder UploadRecorder()
+    {
+        uploadRecorder ??= new VideoUploadRecorder(VideoMemory);
+        vdp.Memory = uploadRecorder;
+        return uploadRecorder;
     }
 
     public void Run()
@@ -315,7 +322,10 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
         frameStart += MasterCyclesPerFrame;
         firstFrame = false;
         Frames++;
-        uploadRecorder?.MarkDrawn(Video, Frames);
+        if (markUploadsDrawn)
+        {
+            uploadRecorder?.MarkDrawn(Video, Frames);
+        }
         FrameCompleted?.Invoke();
         BeginFrame();
     }
