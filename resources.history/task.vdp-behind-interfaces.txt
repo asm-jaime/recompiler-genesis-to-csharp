@@ -67,7 +67,7 @@ Checks (fast tests; hand-assembled programs, built like the tests in GenesisCons
   - the three GenesisConsoleTests and project_writer_should_write_a_project_whose_sources_compile stay green
     (the generated project gets its own copy of the new Video/ sources).
   Local only, not tests:
-  - Before the first change, record the PNG checksums of every button-script shot of Uncharted Waters II (kept
+  - Before the first change, record the PNG checksums of every button-script shot of a local game (kept
     outside the repository). After the refactor the checksums are equal.
   - Run it with CountingVideoPorts and write the counts below.
 
@@ -105,7 +105,6 @@ Start
   VideoClock, VideoMemory, VideoRegisters, IVideoPorts and the interrupt methods out of
   src/GenesisRecompiler.Runtime/Hardware/GenesisVdp.cs, moving GenesisBus, GenesisConsole, GenesisAudio and
   GenesisRenderer onto them, and run all tests after each move.
-  Local game: the Uncharted Waters ROM is ../uncharted-waters-nh2-as-csharp/uwnh2.bin.
 
 PROGRESS
   Done. src/GenesisRecompiler.Runtime/Video/ holds VideoClock, IVideoPorts, IVideoTiming, IVideoMemory, VideoMemory,
@@ -130,15 +129,15 @@ PROGRESS
     video_ports_should_route_decoded_writes_to_video_memory, video_ports_should_count_status_reads_counter_reads_and_dma_waits;
     46 tests green in about 7 s, project_writer test included (the generated project embeds Video/ by the wildcard).
   - Local games, before and after, regenerated from the same ROMs: the generated Recompiled/ C# is byte-identical.
-    Two button scripts (2329 and 4381 frames, 37 and 61 shots each) give equal PNG SHA-1s for
-    Uncharted Waters II, with and without CountingVideoPorts wired in. Interactive play with sound
+    Two button scripts (2329 and 4381 frames, 37 and 61 shots each) give equal PNG SHA-1s, with and without
+    CountingVideoPorts wired in. Interactive play with sound
     was not re-checked by a person.
   - Counts (script mode now wraps the ports in CountingVideoPorts and prints them; "processor waits" are DMA and
     FIFO stalls the 68000 actually took):
-      Uncharted Waters II, 2329 frames: 9555 status reads, 0 counter reads, 130474 data reads, 113111 data writes,
+      2329 frames: 9555 status reads, 0 counter reads, 130474 data reads, 113111 data writes,
         411177 control writes, 448658 writes during active display, 3320 processor waits (7963897 cycles),
         16 sound bus waits (44272 cycles).
-      Uncharted Waters II, 4381 frames: 23528 status reads, 0 counter reads, 227943 data reads, 223419 data writes,
+      4381 frames: 23528 status reads, 0 counter reads, 227943 data reads, 223419 data writes,
         739802 control writes, 805858 writes during active display, 13278 processor waits (37850006 cycles),
         186 sound bus waits (451734 cycles).
     Neither game reads the HV counter in these runs; both poll status, both stall on DMA, both write during active

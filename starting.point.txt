@@ -19,7 +19,7 @@ How it works
   Decoder     InstructionDecoder: ROM bytes to 68000 instructions, every instruction form.
   Discovery   RoutineDiscovery: ROM bytes in, RoutineMap out (routines, instructions, calls, unresolved jumps,
               code copied into RAM). Entries come from vectors, calls, branches, register-loaded and table
-              jumps, pushed addresses, a pointer scan and code after routines (texts.docs/howto.discovery.txt).
+              jumps, pushed addresses, a pointer scan and code after routines (resources.howto/howto.discovery.txt).
   Writer      InstructionWriter turns one instruction into C# against GenesisRecompiler.Runtime; RoutineWriter
               turns a RoutineMap into one class, one method per routine with labels, goto, calls and a
               Call(target) dispatcher.
@@ -55,7 +55,7 @@ Layout
   fixtures/m68000/                         2540 sampled vectors and their provenance
   tests.e2e/                               end-to-end checks on the free example games: run-examples.sh, the
                                            button script, baseline/GAME.sha1 of the shots
-  texts.docs/                              how-tos, one subject each, .txt only; the plan in howto.roadmap.txt
+  resources.howto/                              how-tos, one subject each, .txt only; the plan in howto.roadmap.txt
   current.task.txt                         the task in front of us: scope, checks, progress
   resources.history/                       finished task files (and a planned one, marked STATUS: planned)
 
@@ -81,9 +81,8 @@ Examples (a separate repository)
   from there.
 
 Where it came from
-  Copied from ../uncharted-waters-nh-snes-to-cs-by-unit-tests (branch fast-lane): the reference interpreter
-  (src/UwNH.Oracle/M68000), RecompiledMachine (src/UwNH.Core/Recompiled) and the ideas of tools/recompile.py.
-  The hardware and host came from ../uncharted-waters-nh2-as-csharp, stripped of Uncharted Waters.
+  Copied from earlier projects in sibling folders: the reference interpreter, RecompiledMachine and the ideas of
+  a recompile script from one; the hardware and host from another, stripped of everything about one game.
   This project depends on neither; they are sources to copy from, never references.
 
-Rules: AGENTS.md. Workflow: texts.docs/howto.take-a-task.txt.
+Rules: AGENTS.md. Workflow: resources.howto/howto.take-a-task.txt.

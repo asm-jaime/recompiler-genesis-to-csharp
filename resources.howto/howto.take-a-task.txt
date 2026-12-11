@@ -8,6 +8,6 @@ HOW TO TAKE A TASK
 4. Commit when a check passes and the suite is green (message ends with the Co-Authored-By line in AGENTS.md).
 5. On interruption write the exact checkpoint, the remaining checks and the next command into PROGRESS.
 6. When every check is done: mark STATUS done, move the file to resources.history/task.NAME.txt, propose the
-   next task from texts.docs/howto.roadmap.txt and write it into current.task.txt after the user agrees.
+   next task from resources.howto/howto.roadmap.txt and write it into current.task.txt after the user agrees.
 7. starting.point.txt is context for every task, not a tracker: no dates, results or progress. Change it only
    when the project changes shape (a new part, layout, command or rule); history stays in the task files.

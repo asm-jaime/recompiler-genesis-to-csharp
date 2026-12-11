@@ -3,8 +3,8 @@
 Turns the 68000 code of a Genesis ROM into C# that runs the same instructions on GenesisRecompiler.Runtime.
 No emulator runs the game: the reference interpreter exists only to prove the recompiled code equal.
 
-Start with starting.point.txt; the task in front of us is current.task.txt; how-tos are texts.docs/howto.*.txt
-(.txt only in texts.docs/).
+Start with starting.point.txt; the task in front of us is current.task.txt; how-tos are resources.howto/howto.*.txt
+(.txt only in resources.howto/).
 starting.point.txt is context for every task (goal, how it works, layout, commands), not a tracker: no dates,
 results or progress.
 

@@ -1,0 +1,90 @@
+CURRENT TASK: the free example games play: discovery reads every switch table they use
+STATUS: done 2026-12-11 (tank-battle regenerated in the examples repository; playing it on the games machine is left to the user)
+
+Why
+  Roadmap step 9, a second game. The six free homebrew ROMs in ../recompiler-genesis-examples/resources.roms
+  (battle-4tris, breakout, pong, snake, space-shooter, tank-battle; built with SGDK, free to share) recompile and
+  build, but every one stops at frame 16:
+    tank-battle    instruction 0049AC: Recompiled call target 004DC4 is not recompiled
+    battle-4tris   005E00 -> 006218        breakout       0047A2 -> 004BBA        pong           0044C0 -> 0048D8
+    snake          004062 -> 00447A        space-shooter  00417A -> 004592
+  They are the only games the checks may use (no commercial game in any test or check), so nothing past this point
+  can be checked end to end until they play. The next task, resources.history/task.load-png-resources.txt (planned),
+  needs them.
+
+What is missed (tank-battle, read by hand)
+  A compiled C switch:
+    0499A  cmp.b  #$0A,d1          bound: 11 cases (0 to 10)
+    0499E  bhi    04A62            default
+    049A2  moveq  #0,d0
+    049A4  move.b d1,d0
+    049A6  add.l  d0,d0
+    049A8  move.w (049B0,pc,d0.w),d0
+    049AC  jmp    (049B0,pc,d0.w)
+    049B0  11 word offsets from 049B0: 04A62 049C6 04DC4 04DD6 04DE8 04C0A 04C16 04BB4 04BB4 04BB4 04BB4
+  JumpTableReader.WordOffsetTable already knows "move.w same table then jmp", but the target 04DC4 (entry 2) never
+  became code. Find out why (the table bytes claimed by another rule first, the table end guessed from the smallest
+  target, or the targets not followed) before changing anything; the other five games are expected to be the same
+  shape at their own addresses (check each).
+
+Rules
+  - General, not per game: a rule that reads the bound from the compare before the branch (cmp #N then bhi/bcc to
+    the default) when there is one, else today's rule. Nothing about these ROMs in src/.
+  - Each fix starts as a hand-assembled RoutineDiscoveryTests case with that shape, seen failing first
+    (discovery_should_take_every_case_of_a_word_offset_switch_bounded_by_a_compare, and more as the games show).
+  - A table entry that does not probe as code stays a refusal with its reason, never a guess.
+  - resources.howto/howto.discovery.txt gets the new rule and the state of the six games.
+
+End to end (tests.e2e/, committed; free ROMs read from the examples repository, never copied in)
+  - tests.e2e/run-examples.sh OUT [--record] [GAME...] recompiles each example, builds it, runs
+    tests.e2e/script.examples.txt windowless and prints "shots equal", "SHOTS DIFFER", "plays, no baseline yet" or
+    "CRASH" with the reason. Today: CRASH for all six.
+  - When a game plays the whole script, look at its shots (does the picture make sense: title, playfield, the tank
+    moving), then record its baseline with --record and commit tests.e2e/baseline/GAME.sha1.
+  - Adjust script.examples.txt if a game needs other buttons to reach its playfield (one script for all is fine as
+    long as each game shows its playfield in some shot).
+
+For the user to check on the games machine
+  ../recompiler-genesis-examples/tank-battle is generated (rom.bin copied from resources.roms/, free to share) with
+  command.release.settings (gitignored there) pointing at the games machine, folder D:/buff.game/tank-battle-as-csharp.
+  After a discovery fix: regenerate it the same way, then the user runs `./command.release.sh` there (or asks for it)
+  and plays. Regenerate:
+    dotnet run --project src/GenesisRecompiler.Cli -- ../recompiler-genesis-examples/resources.roms/tank-battle.bin \
+      ../recompiler-genesis-examples/tank-battle
+  (the generator writes over its own files and keeps rom.bin and command.release.settings). Do not commit in the examples repository without asking the user; its README "Status"
+  is updated there when the user agrees.
+
+Done when
+  All six example games play the script without a crash, their shots look right and their baselines are committed,
+  the discovery tests pass, the whole suite stays in seconds, howto.discovery.txt is updated, and tank-battle is
+  regenerated and ready for the user to push.
+
+Not in this task
+  - Loading PNG resources back (planned next, resources.history/task.load-png-resources.txt).
+  - Any commercial game, or the sibling project of one (its own task later).
+  - Sound checks beyond "it plays"; readability (roadmap step 10).
+
+Start
+  Read starting.point.txt, AGENTS.md, resources.howto/howto.discovery.txt, resources.howto/howto.write-tests.txt, then
+  src/GenesisRecompiler/Discovery/JumpTableReader.cs, DiscoveryRun.cs, CodeClaims.cs and
+  tests/GenesisRecompiler.Tests/RoutineDiscoveryTests.cs.
+  Run `dotnet test tests/GenesisRecompiler.Tests` (72 green, about 10 s) and `tests.e2e/run-examples.sh /tmp/e2e`
+  (six CRASH lines, as above).
+
+PROGRESS
+  - Cause: the switch at 0499A sits in two routines (007BF4 and 00A34C; the same in all six games). The first to
+    reach it read the table and claimed its bytes as data; the second found them claimed, got no cases and left
+    the jump unresolved. Not the table end, not the targets: the shared table. Fix: JumpTableReader remembers each
+    word offset or long pointer table it read and gives the same cases to every routine
+    (discovery_should_take_every_case_of_a_word_offset_switch_reached_from_two_routines).
+  - Compare bound added as the task asked: CMP/CMPI #N then BHI (N+1) or BCC (N) on the index register or the
+    register it was moved from (discovery_should_take_every_case_of_a_word_offset_switch_bounded_by_a_compare).
+  - All six play the whole script (1011 frames). Baselines recorded and a second run gives "shots equal" for all six.
+  - Shots looked at: titles, playfields, game over screens. Tank-battle clears plane A and redraws its arena about
+    every 3 frames, so some shots show it half drawn; pong draws its top wall while the beam is on it (slanted wall).
+    Checked that this is the games: a scratch tool ran each game with the reference interpreter in place of the
+    recompiled class (same GenesisConsole) and RAM and VRAM were equal after every one of the 1011 frames, for all
+    six; with real 68000 cycle counts per instruction instead of the flat 56 master cycles the same artifacts show.
+  - howto.discovery.txt updated. Suite 74 green, about 10 s.
+  - ../recompiler-genesis-examples/tank-battle regenerated, builds, its windowless run equals the baseline. Not
+    committed there (the user decides); the user runs ./command.release.sh there and plays.

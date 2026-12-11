@@ -57,7 +57,7 @@ Checks (fast tests)
   - resource_extraction_should_never_overwrite_an_existing_file
   - the existing tests stay green and in seconds; project_writer test compiles the new sources
   Local only:
-  - Uncharted Waters II: extract with the long button script; the shots of the same run stay equal to the
+  - A local game: extract with the long button script; the shots of the same run stay equal to the
     baseline; open some PNGs and look; write the coverage below.
   - Play speed with F12 extraction wired in is not slower to the eye; script run time before and after written below.
 
@@ -81,7 +81,7 @@ PROGRESS
   resource_extraction_should_assemble_a_sprite_as_it_was_drawn,
   resource_extraction_should_never_overwrite_an_existing_file. The tests reference GenesisRecompiler.Host now.
   What the local games taught (each became a test before the fix):
-  - Uncharted Waters II DMAs each tile from RAM, then writes its first word again through the data port (the usual
+  - A game DMAs each tile from RAM, then writes its first word again through the data port (the usual
     workaround for the first-word DMA bug): hence "owned by the majority of bytes", not "all 32 bytes".
   - It also writes many tiles word by word, one address command per word, so no upload owns them: composed tiles.
   - It clears VRAM with fills that are still running at frame end and builds solid tiles by VRAM copy of one word:
@@ -91,7 +91,7 @@ PROGRESS
     screen position.
   Local run (button script of 4381 frames, extract mode; the 61 shots equal the baseline SHA-1s; recording costs
   about 15 to 25 percent, play runs at 60 frames per second either way):
-    Uncharted Waters II: 19 graphics, 1672 composed tiles in 15 sheets (the intro ship and the title sun come out
-      as whole pictures), 18 palettes; 3308 filled tile draws. 9.1 s against 7.2 s.
+    19 graphics, 1672 composed tiles in 15 sheets (intro pictures come out whole), 18 palettes; 3308 filled tile
+      draws. 9.1 s against 7.2 s.
   F12 in the window was built but not pressed by a person yet. Big multi-screen uploads are only partly placed:
   the tiles not drawn in their first frame follow in upload order.

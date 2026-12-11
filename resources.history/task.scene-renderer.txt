@@ -58,7 +58,7 @@ Proof of equality (the comparison gate)
      - a horizontal interrupt that changes scroll and a palette colour mid-frame;
      - 256-pixel and 320-pixel width, and the width change between frames.
      The three GenesisConsoleTests, the extraction tests and the project writer test stay green.
-  3. Local: a run-shots script (outside the repository) regenerates Uncharted Waters II, runs the short and long
+  3. Local: a run-shots script (outside the repository) regenerates a local game, runs the short and long
      button scripts and compares the PNG SHA-1s with the baseline recorded before the VDP refactor. Run it also
      with --compare-renderers over the long script: zero differing lines. Write timings below.
 
@@ -94,12 +94,12 @@ PROGRESS
     pinned the SHA-1 of all frames it drew while both renderers agreed line by line, so the proof stays without the
     old renderer. SceneRenderer.RenderFrame (unused) dropped. VideoMemory.Vram, Cram, Vsram and SpriteCache are now
     internal: only the views and VideoUploadRecorder read them; three test lines use ReadVram instead.
-    Suite 72 tests green, about 10 s. run-shots on the final code: "shots equal" (uw2 long 6.36 s).
+    Suite 72 tests green, about 10 s. run-shots on the final code: "shots equal".
   Step 1 done: ILineRenderer, SceneRenderer (reads only VideoScene and VideoClock), ComparingRenderer
     (console.CompareRenderers(), host --compare-renderers), VerticalScrollTable.WideModeLeftColumn with its test,
     backdrop-only comparing test green.
   Early local gate (before the program tests): short and long scripts with --compare-renderers, zero differing
-    lines (uw2 long 1010700 lines); shots equal the baseline.
+    lines; shots equal the baseline.
   Step 2 done: 16 SceneRendererTests (comparing mode plus direct pixel or shifted-picture assertions) cover every
     program listed above, plus the sprite limits when the display is switched on in blanking and the x = 0 mask carried
     after a pixel-limit overflow. VideoPortProgram gained DataFromRom, Wait, Repeat, interrupt handlers. No difference
@@ -107,6 +107,6 @@ PROGRESS
     each fail at least one test. Suite 72 tests, about 11 s.
   Step 3 done: the early local gate ran on the SceneRenderer of step 1, unchanged by step 2.
   Step 4 done: console.Renderer is SceneRenderer; CompareRenderers() adds GenesisRenderer as the reference. Suite green,
-    run-shots: "shots equal"; --compare-renderers over the long script: uw2 1010700 equal lines.
+    run-shots: "shots equal"; --compare-renderers over the long script: all lines equal.
   Timings, long script, one game at a time, two runs each:
-    uw2: GenesisRenderer 7.33 s / 7.32 s, SceneRenderer 6.35 s / 6.39 s (13 percent faster)
+    GenesisRenderer 7.33 s / 7.32 s, SceneRenderer 6.35 s / 6.39 s (13 percent faster)

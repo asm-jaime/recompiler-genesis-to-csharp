@@ -3,7 +3,7 @@ ROADMAP
 
 Order matters: each step is proven before the next one builds on it.
 
-1. Routine discovery without Ghidra                    done 2026-12-07, texts.docs/howto.discovery.txt
+1. Routine discovery without Ghidra                    done 2026-12-07, resources.howto/howto.discovery.txt
 2. Routine writer, done 2026-12-07: a routine becomes one C# method with labels and calls. Proof: small hand-assembled programs
    run recompiled and on the reference interpreter end in the same registers and memory.
 3. Return fallback, done 2026-12-07: when a routine does not return to its caller (stack tricks, push-address-then-RTS, task
@@ -11,15 +11,14 @@ Order matters: each step is proven before the next one builds on it.
 4. Missing instructions in the runtime: ABCD, SBCD, NBCD, MOVEP, CHK, TRAP/TRAPV, exception processing.
    Proof: the sampled vectors of each family change from "refused" to "match".
 5. Genesis hardware, done 2026-12-07, common to every game, in GenesisRecompiler.Runtime: VDP and renderer, YM2612, PSG, Z80
-   (runs the game's own sound driver), pads, SRAM. Taken from ../uncharted-waters-nh2-as-csharp, the newest and
-   fixed copies: src/UwNH.Core/FastLane/ (GenesisBus, GenesisVdp, GenesisRenderer, GenesisYm2612, GenesisPsg,
-   Z80Cpu*, GamePads), src/UwNH.Core/Vdp/, the Fm*/Psg* synthesizers and GenesisAudioRenderer. Everything
-   Uncharted Waters about them is removed on the way in. Each device is tested without a window: VDP frames
-   compared as pixels, sound compared as samples.
+   (runs the game's own sound driver), pads, SRAM. Copied from an earlier project (GenesisBus, GenesisVdp,
+   GenesisRenderer, GenesisYm2612, GenesisPsg, Z80Cpu*, pads, the Fm*/Psg* synthesizers and
+   GenesisAudioRenderer); everything about one game is removed on the way in. Each device is tested without a
+   window: VDP frames compared as pixels, sound compared as samples.
 6. Host, done 2026-12-07 (without save state slots), common to every game, a new project GenesisRecompiler.Host: SDL2 by P/Invoke for window, audio and
    pads, key and controller bindings in a settings file, save state slots, frame timing at 60 Hz NTSC / 50 Hz
-   PAL from the ROM header. Taken from ../uncharted-waters-nh2-as-csharp/src/UwNH.App (Sdl, SdlAudioDevice,
-   AudioOutput, InputBindings, InputNames, InputSettingsFile, StateSlots, ApplicationControls). Screens drawn
+   PAL from the ROM header. Copied from an earlier project (Sdl, SdlAudioDevice, AudioOutput, InputBindings,
+   InputNames, InputSettingsFile, StateSlots, ApplicationControls). Screens drawn
    for one game (its settings pictures, its font) stay in that game.
 7. Command line, built 2026-12-07 (the picture comparison below is still open): rom.bin in, a C# project out, playable. The generated project is stand-alone:
    the recompiled routines, a small Program that hands them to the Host, and its own copy of the Runtime and Host
@@ -27,12 +26,12 @@ Order matters: each step is proven before the next one builds on it.
    music) is read from the player's own rom.bin at start, checked by its checksum. `dotnet run` plays.
    Proof: the generated project builds in a test, and a headless run of N frames gives the same VDP picture
    as the reference interpreter running the same ROM.
-8. Parity (runs to character select 2026-12-07): Uncharted Waters recompiled by this tool plays like the old fast lane (local check, ROM not in repo).
-9. A second game: a free homebrew ROM kept in fixtures/ as a test (the six example games play: current.task.txt; end to end in tests.e2e/).
+8. Parity, done 2026-12-07: a large game recompiled by this tool plays like its earlier hand-made port (local check).
+9. A second game: a free homebrew ROM kept in fixtures/ as a test (the six example games play, done 2026-12-11: resources.history/task.examples-play.txt; end to end in tests.e2e/).
 10. Readability: goto to if/while/return (by control-flow analysis, provably the same program), then naming from
    an input file (address -> name), then typed views of RAM. Each step is checked by running the old and new
    output side by side.
-11. Picture from resources (VDP seams and graphics extraction done 2026-12-11, resources.history/task.vdp-behind-interfaces.txt and task.graphics-extraction.txt; SceneRenderer done 2026-12-11, resources.history/task.scene-renderer.txt; loading graphics back planned in resources.history/task.load-png-resources.txt, after step 9): the VDP shrinks to a port adapter; a video scene (palettes, tiles,
+11. Picture from resources (VDP seams and graphics extraction done 2026-12-11, resources.history/task.vdp-behind-interfaces.txt and task.graphics-extraction.txt; SceneRenderer done 2026-12-11, resources.history/task.scene-renderer.txt; loading graphics back is current.task.txt): the VDP shrinks to a port adapter; a video scene (palettes, tiles,
    planes, sprites, scroll) is drawn instead of raw VRAM; every upload remembers its origin, is extracted to
    PNG and text files, and the game draws from those files, past the hardware limits when they are true colour.
 12. Sound resources: DAC samples as WAV, music as editable register logs, the Z80 sound driver recompiled.
