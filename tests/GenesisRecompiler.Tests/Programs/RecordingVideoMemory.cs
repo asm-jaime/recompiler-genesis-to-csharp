@@ -23,12 +23,6 @@ public sealed class RecordingVideoMemory(VideoMemory memory) : IVideoMemory
         memory.WriteVram(address, value);
     }
 
-    public void WriteMode4Vram(int address, byte value)
-    {
-        Writes.Add($"Mode 4 VRAM {address:X4}={value:X2}");
-        memory.WriteMode4Vram(address, value);
-    }
-
     public byte ReadVram(int address)
     {
         return memory.ReadVram(address);

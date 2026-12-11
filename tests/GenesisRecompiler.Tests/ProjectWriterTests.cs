@@ -59,4 +59,36 @@ public sealed class ProjectWriterTests
         File.ReadAllText(Path.Combine(outputFolder, "command.release.sh")).Should().Contain("TestGame.exe");
         Directory.Delete(outputFolder, true);
     }
+
+    [Test]
+    public void project_writer_should_write_a_project_without_the_video_chip()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x00, 0x00FFFE00)
+            .Long(0x04, 0x00000200)
+            .Words(0x150, 0x5445, 0x5354, 0x2047, 0x414D, 0x4520, 0x2020)
+            .Words(0x200, 0x60FE);
+        var outputFolder = Directory.CreateTempSubdirectory("genesis-project-").FullName;
+
+        // Act
+        new ProjectWriter().Write(rom.Bytes, outputFolder, null, new SupportSources().Read());
+
+        // Assert
+        var roots = Directory.EnumerateFiles(outputFolder, "*.cs", SearchOption.AllDirectories)
+            .Select(file => CSharpSyntaxTree.ParseText(File.ReadAllText(file)).GetRoot())
+            .ToList();
+        var types = roots.SelectMany(root => root.DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.BaseTypeDeclarationSyntax>())
+            .Select(declaration => declaration.Identifier.Text)
+            .ToList();
+        var members = roots.SelectMany(root => root.DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.MemberDeclarationSyntax>())
+            .SelectMany(member => member.ChildTokens().Where(token => token.IsKind(SyntaxKind.IdentifierToken)))
+            .Select(token => token.Text)
+            .ToList();
+        types.Should().Contain(["VideoPortAdapter", "VideoScene", "SceneRenderer", "IRecompiledVideo"])
+            .And.NotContain(["GenesisVdp", "IVideoTiming"]);
+        members.Should().Contain(["SetRegister", "SetAddress", "WriteData"])
+            .And.NotContain(["VideoTiming", "Z80WaitingForDma", "WaitForProcessor", "WriteMode4Vram"]);
+        Directory.Delete(outputFolder, true);
+    }
 }

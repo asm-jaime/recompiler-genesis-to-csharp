@@ -40,11 +40,6 @@ public sealed class VideoMemory : IVideoMemory
         }
     }
 
-    public void WriteMode4Vram(int address, byte value)
-    {
-        Vram[address] = value;
-    }
-
     public byte ReadVram(int address)
     {
         return Vram[address];

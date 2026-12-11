@@ -10,6 +10,8 @@ public sealed class ReplacedPatterns : IPatternPixels
     private readonly PatternArtwork artwork;
     private readonly byte[]?[] resolved = new byte[TileCount][];
     private readonly byte[] original = [];
+    private readonly uint[]?[] resolvedRows = new uint[TileCount][];
+    private readonly Dictionary<byte[], uint[]> packedRows = new(ReferenceEqualityComparer.Instance);
 
     public ReplacedPatterns(VideoUploadRecorder recorder, PatternTable patterns, PatternArtwork artwork)
     {
@@ -33,6 +35,19 @@ public sealed class ReplacedPatterns : IPatternPixels
         return indices[row * CellSize + column];
     }
 
+    public uint Row(int tile, int row)
+    {
+        tile &= TileMask;
+        var indices = resolved[tile] ?? Resolve(tile);
+        if (indices.Length == 0)
+        {
+            return patterns.Row(tile, row);
+        }
+
+        ReplacedPixels += CellSize;
+        return resolvedRows[tile]![row];
+    }
+
     private byte[] Resolve(int tile)
     {
         var indices = original;
@@ -45,7 +60,28 @@ public sealed class ReplacedPatterns : IPatternPixels
             indices = composed;
         }
         resolved[tile] = indices;
+        resolvedRows[tile] = Packed(indices);
         return indices;
+    }
+
+    private uint[] Packed(byte[] indices)
+    {
+        if (packedRows.TryGetValue(indices, out var rows))
+        {
+            return rows;
+        }
+
+        rows = new uint[CellSize];
+        if (indices.Length != 0)
+        {
+            for (var index = 0; index < CellSize * CellSize; index++)
+            {
+                rows[index / CellSize] = (rows[index / CellSize] << 4) | (uint)(indices[index] & 15);
+            }
+        }
+
+        packedRows[indices] = rows;
+        return rows;
     }
 
     private void Invalidate(int tile)

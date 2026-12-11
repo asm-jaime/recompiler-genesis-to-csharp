@@ -384,6 +384,10 @@ public sealed class SceneRenderer
         var lineMask = registers.PlaneRows * CellSize - 1;
         var columnScroll = registers.ColumnVerticalScroll;
         var planeA = table.Kind is NameTableKind.PlaneA;
+        var cellColumn = -1;
+        var cellLine = -1;
+        var cell = default(CellAttribute);
+        var pixels = 0u;
         for (var column = 0; column < Width; column++)
         {
             var vertical = fullVertical;
@@ -393,8 +397,14 @@ public sealed class SceneRenderer
             }
             var sourceColumn = (column - horizontal) & columnMask;
             var sourceLine = (line + vertical) & lineMask;
-            var cell = table.Cell(sourceColumn / CellSize, sourceLine / CellSize);
-            target[column] = TilePixel(cell, sourceColumn % CellSize, sourceLine % CellSize);
+            if (sourceColumn / CellSize != cellColumn || sourceLine != cellLine)
+            {
+                cellColumn = sourceColumn / CellSize;
+                cellLine = sourceLine;
+                cell = table.Cell(cellColumn, sourceLine / CellSize);
+                pixels = TileRow(cell, sourceLine % CellSize);
+            }
+            target[column] = RowPixel(cell, pixels, sourceColumn % CellSize);
         }
     }
 
@@ -419,27 +429,43 @@ public sealed class SceneRenderer
 
     private void DrawWindowLine(int line)
     {
+        var wholeLine = (line >= registers.WindowRow * CellSize) == registers.WindowDown;
+        var start = registers.WindowColumn * ScrollColumnWidth;
+        var right = registers.WindowRight;
+        var cellColumn = -1;
+        var cell = default(CellAttribute);
+        var pixels = 0u;
         for (var column = 0; column < Width; column++)
         {
-            if (InsideWindow(column, line))
+            if (wholeLine || (column >= start) == right)
             {
-                var cell = scene.Window.Cell(column / CellSize, line / CellSize);
-                frontPixels[column] = TilePixel(cell, column % CellSize, line % CellSize);
+                if (column / CellSize != cellColumn)
+                {
+                    cellColumn = column / CellSize;
+                    cell = scene.Window.Cell(cellColumn, line / CellSize);
+                    pixels = TileRow(cell, line % CellSize);
+                }
+                frontPixels[column] = RowPixel(cell, pixels, column % CellSize);
             }
         }
     }
 
-    private ScenePixel TilePixel(CellAttribute cell, int column, int row)
+    private uint TileRow(CellAttribute cell, int row)
+    {
+        if (cell.VerticalFlip)
+        {
+            row = CellSize - 1 - row;
+        }
+        return Patterns.Row(cell.Tile, row);
+    }
+
+    private ScenePixel RowPixel(CellAttribute cell, uint pixels, int column)
     {
         if (cell.HorizontalFlip)
         {
             column = CellSize - 1 - column;
         }
-        if (cell.VerticalFlip)
-        {
-            row = CellSize - 1 - row;
-        }
-        return ScenePixel.Of(cell, Patterns.Pixel(cell.Tile, column, row));
+        return ScenePixel.Of(cell, (int)(pixels >> ((CellSize - 1 - column) * 4)) & 15);
     }
 
     private bool InsideWindow(int column, int line)

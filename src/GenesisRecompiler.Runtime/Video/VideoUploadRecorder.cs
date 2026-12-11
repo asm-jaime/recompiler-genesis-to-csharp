@@ -129,12 +129,6 @@ public sealed class VideoUploadRecorder : IVideoMemory
         SetVram(destination, vramSlot[source], vramOffset[source]);
     }
 
-    public void WriteMode4Vram(int address, byte value)
-    {
-        memory.WriteMode4Vram(address, value);
-        SetVram(address, NoUpload, 0);
-    }
-
     public byte ReadVram(int address)
     {
         return memory.ReadVram(address);
