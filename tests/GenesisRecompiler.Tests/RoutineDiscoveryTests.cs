@@ -76,6 +76,28 @@ public sealed class RoutineDiscoveryTests
     }
 
     [Test]
+    public void discovery_should_take_every_case_of_a_word_offset_switch_reached_from_two_routines()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x00000200)
+            .Words(0x200, 0x6100, 0x001E, 0x6100, 0x002A, 0x60FE)
+            .Words(0x220, 0x7200, 0x6000, 0x001C)
+            .Words(0x230, 0x7201, 0x6000, 0x000C)
+            .Words(0x240, 0x0C01, 0x0002, 0x6200, 0x0022, 0x7000, 0x1001, 0xD080, 0x303B, 0x0006, 0x4EFB, 0x0002)
+            .Words(0x256, 0x0006, 0x000A, 0x000E)
+            .Words(0x25C, 0x7000, 0x4E75, 0x7001, 0x4E75, 0x7002, 0x4E75, 0x70FF, 0x4E75);
+
+        // Act
+        var map = new RoutineDiscovery().Discover(rom.Bytes);
+
+        // Assert
+        map.Routine(0x220).JumpTargets.Should().Equal(0x25Cu, 0x260u, 0x264u);
+        map.Routine(0x230).JumpTargets.Should().Equal(0x25Cu, 0x260u, 0x264u);
+        map.UnresolvedJumps.Should().BeEmpty();
+    }
+
+    [Test]
     public void discovery_should_follow_a_table_of_long_pointers()
     {
         // Arrange

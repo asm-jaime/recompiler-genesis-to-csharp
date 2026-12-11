@@ -6,6 +6,8 @@ public sealed class JumpTableReader(RomImage rom, InstructionDecoder decoder, Co
 {
     private const int MaximumCases = 1024;
 
+    private readonly Dictionary<uint, IReadOnlyList<uint>> tablesRead = [];
+
     public IReadOnlyList<uint>? Resolve(Instruction jump, IReadOnlyList<Instruction> before, AddressRegisterValues registers)
     {
         if (jump.Source is { Mode: AddressingMode.Indirect or AddressingMode.Displacement } && LastWriter(before, new Operand(AddressingMode.AddressRegister, jump.Source.Register)) < 0)
@@ -160,6 +162,11 @@ public sealed class JumpTableReader(RomImage rom, InstructionDecoder decoder, Co
 
     private IReadOnlyList<uint>? WordOffsetTable(uint tableBase)
     {
+        if (tablesRead.TryGetValue(tableBase, out var known))
+        {
+            return known;
+        }
+
         var targets = new List<uint>();
         var end = rom.Length;
         var address = tableBase;
@@ -182,11 +189,16 @@ public sealed class JumpTableReader(RomImage rom, InstructionDecoder decoder, Co
         }
 
         claims.ClaimData(tableBase, address - tableBase);
-        return NonEmpty(targets);
+        return Remember(tableBase, targets);
     }
 
     private IReadOnlyList<uint>? LongTable(uint tableBase)
     {
+        if (tablesRead.TryGetValue(tableBase, out var known))
+        {
+            return known;
+        }
+
         var targets = new List<uint>();
         var end = rom.Length;
         var address = tableBase;
@@ -208,12 +220,22 @@ public sealed class JumpTableReader(RomImage rom, InstructionDecoder decoder, Co
         }
 
         claims.ClaimData(tableBase, address - tableBase);
-        return NonEmpty(targets);
+        return Remember(tableBase, targets);
     }
 
     private bool IsCode(uint target)
     {
         return claims.IsInstructionStart(target) || probe.LooksLikeCode(target);
+    }
+
+    private IReadOnlyList<uint>? Remember(uint tableBase, List<uint> targets)
+    {
+        if (targets.Count > 0)
+        {
+            tablesRead[tableBase] = targets;
+        }
+
+        return NonEmpty(targets);
     }
 
     private IReadOnlyList<uint>? NonEmpty(List<uint> targets)
