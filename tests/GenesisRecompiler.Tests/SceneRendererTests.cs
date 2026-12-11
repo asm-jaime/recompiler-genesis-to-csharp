@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using FluentAssertions;
 using GenesisRecompiler.Runtime.Hardware;
 using GenesisRecompiler.Runtime.Video;
@@ -30,9 +31,10 @@ public sealed class SceneRendererTests
             .Build();
 
         // Act
-        var console = RunComparing(rom, 3);
+        var (console, frames) = Draw(rom, 3);
 
         // Assert
+        frames.Should().Be("6E49F6229E5F59DEFCCCBE2F962B138873689A01");
         (console.Renderer.Width, Pixel(console, 0, 0), Pixel(console, 319, 223)).Should().Be((320, 0xEE0000, 0xEE0000));
     }
 
@@ -43,9 +45,10 @@ public sealed class SceneRendererTests
         var rom = Scene().Register(1, 0x04).Build();
 
         // Act
-        var console = RunComparing(rom, 3);
+        var (console, frames) = Draw(rom, 3);
 
         // Assert
+        frames.Should().Be("4D4A932011D49138591AA38149A5DC52659D9288");
         (Pixel(console, 0, 0), Pixel(console, 8, 0), Pixel(console, 319, 223)).Should().Be((Rgb(Backdrop), Rgb(Backdrop), Rgb(Backdrop)));
     }
 
@@ -59,9 +62,10 @@ public sealed class SceneRendererTests
             .Build();
 
         // Act
-        var console = RunComparing(rom, 4);
+        var (console, frames) = Draw(rom, 4);
 
         // Assert
+        frames.Should().Be("AC9176873DCD786C4E09BDC3EF7961E61B0CFA69");
         var lines = Enumerable.Range(0, 224).Select(line => Enumerable.Range(0, 320).Count(column => Pixel(console, column, line) == Rgb(Backdrop))).ToArray();
         lines.Should().Contain(320);
         lines.Should().Contain(count => count > 32 && count < 320);
@@ -74,9 +78,10 @@ public sealed class SceneRendererTests
         var rom = Scene().Register(1, 0x44).Build();
 
         // Act
-        var console = RunComparing(rom, 3);
+        var (console, frames) = Draw(rom, 3);
 
         // Assert
+        frames.Should().Be("8E4B7490034B210CDDCAF148FE9A4578EAA88206");
         (Pixel(console, 0, 0), Pixel(console, 8, 0)).Should().Be((Rgb(24), Rgb(40)));
     }
 
@@ -84,7 +89,7 @@ public sealed class SceneRendererTests
     public void scene_renderer_should_draw_the_same_lines_as_genesis_renderer_for_planes_with_full_scroll()
     {
         // Arrange
-        var still = RunComparing(Scene().Register(1, 0x44).Build(), 3);
+        var (still, _) = Draw(Scene().Register(1, 0x44).Build(), 3);
         var rom = Scene()
             .VramWrite(HorizontalScrollTable).Data(13, 13)
             .VsramWrite(0).Data(21, 21)
@@ -92,9 +97,10 @@ public sealed class SceneRendererTests
             .Build();
 
         // Act
-        var console = RunComparing(rom, 3);
+        var (console, frames) = Draw(rom, 3);
 
         // Assert
+        frames.Should().Be("5B5A5FDE0264A7D39F554E14B5041F3635955D0D");
         var moved = Enumerable.Range(13, 307).SelectMany(column => Enumerable.Range(0, 203).Select(line => (column, line)))
             .Count(point => Pixel(console, point.column, point.line) != Pixel(still, point.column - 13, point.line + 21));
         moved.Should().Be(0);
@@ -104,15 +110,16 @@ public sealed class SceneRendererTests
     public void scene_renderer_should_draw_the_same_lines_as_genesis_renderer_for_planes_with_line_and_cell_scroll()
     {
         // Arrange
-        var still = RunComparing(Scene().Register(1, 0x44).Build(), 3);
+        var (still, _) = Draw(Scene().Register(1, 0x44).Build(), 3);
         var lineScroll = Enumerable.Range(0, 224).SelectMany(line => new[] { (ushort)line, (ushort)line }).ToArray();
         VideoPortProgram Scrolled(int mode) => Scene().VramWrite(HorizontalScrollTable).DataFromRom(lineScroll).Register(11, mode).Register(1, 0x44);
 
         // Act
-        var byLine = RunComparing(Scrolled(0x03).Build(), 3);
-        var byCell = RunComparing(Scrolled(0x02).Build(), 3);
+        var (byLine, lineFrames) = Draw(Scrolled(0x03).Build(), 3);
+        var (byCell, cellFrames) = Draw(Scrolled(0x02).Build(), 3);
 
         // Assert
+        (lineFrames, cellFrames).Should().Be(("58F0B2B82A9819F2D19F160A6773087BF00C51E7", "404B063064CBB18AB2E6C5CFCFCAB83F49FAB602"));
         var lineMoved = Enumerable.Range(0, 224).SelectMany(line => Enumerable.Range(line, 320 - line).Select(column => (column, line)))
             .Count(point => Pixel(byLine, point.column, point.line) != Pixel(still, point.column - point.line, point.line));
         var cellMoved = Enumerable.Range(0, 224).SelectMany(line => Enumerable.Range(line & 0xF8, 320 - (line & 0xF8)).Select(column => (column, line)))
@@ -124,14 +131,15 @@ public sealed class SceneRendererTests
     public void scene_renderer_should_draw_the_same_lines_as_genesis_renderer_for_planes_with_two_cell_column_scroll()
     {
         // Arrange
-        var still = RunComparing(Scene().Register(1, 0x44).Build(), 3);
+        var (still, _) = Draw(Scene().Register(1, 0x44).Build(), 3);
         var columnScroll = Enumerable.Range(0, 20).SelectMany(column => new[] { (ushort)(column * 8), (ushort)(column * 8) }).ToArray();
         var rom = Scene().VsramWrite(0).DataFromRom(columnScroll).Register(11, 0x04).Register(1, 0x44).Build();
 
         // Act
-        var console = RunComparing(rom, 3);
+        var (console, frames) = Draw(rom, 3);
 
         // Assert
+        frames.Should().Be("D3FEABC201AB0446048A3405DAD201CA494E7C9C");
         var moved = Enumerable.Range(0, 320).SelectMany(column => Enumerable.Range(0, 224 - (column >> 4) * 8).Select(line => (column, line)))
             .Count(point => Pixel(console, point.column, point.line) != Pixel(still, point.column, point.line + (point.column >> 4) * 8));
         moved.Should().Be(0);
@@ -154,9 +162,10 @@ public sealed class SceneRendererTests
             .Build();
 
         // Act
-        var console = RunComparing(rom, 14);
+        var (console, frames) = Draw(rom, 14);
 
         // Assert
+        frames.Should().Be("0FB143BBC2AE83B6D533D9450A7018E62B990A1F");
         var comparing = (ComparingRenderer)console.Renderer;
         comparing.Width.Should().Be(320);
         comparing.ComparedLines.Should().BeGreaterThanOrEqualTo(13 * 224);
@@ -169,9 +178,10 @@ public sealed class SceneRendererTests
         var rom = Scene(32, 64).Register(16, 0x10).VsramWrite(0).Data(256, 256).Register(1, 0x44).Build();
 
         // Act
-        var console = RunComparing(rom, 3);
+        var (console, frames) = Draw(rom, 3);
 
         // Assert
+        frames.Should().Be("32CA80175184629E5C5DBCD0288141398031AE2E");
         Pixel(console, 8, 0).Should().Be(Rgb(44));
     }
 
@@ -187,9 +197,10 @@ public sealed class SceneRendererTests
             .Build();
 
         // Act
-        var console = RunComparing(rom, 7);
+        var (console, frames) = Draw(rom, 7);
 
         // Assert
+        frames.Should().Be("ABC97E6863ED3DFD2B6509F1008156B0A7C8C029");
         (Pixel(console, 0, 0), Pixel(console, 0, 40)).Should().Be((Rgb(63), Rgb(24)));
     }
 
@@ -200,9 +211,10 @@ public sealed class SceneRendererTests
         var rom = Sprites(Scene(), ManySprites()).Register(1, 0x44).Build();
 
         // Act
-        var console = RunComparing(rom, 3);
+        var (console, frames) = Draw(rom, 3);
 
         // Assert
+        frames.Should().Be("398C1F5F6FBFA5BB60100C8A0EB013FAA74163F3");
         (Pixel(console, 16, 8), Pixel(console, 34, 20)).Should().Be((Rgb(1), Rgb(27)));
     }
 
@@ -225,9 +237,10 @@ public sealed class SceneRendererTests
             .Build();
 
         // Act
-        var console = RunComparing(rom, 3);
+        var (console, frames) = Draw(rom, 3);
 
         // Assert
+        frames.Should().Be("22ECF55CC061F379DB327EFF92E5022557E7489C");
         (Pixel(console, 230, 0), Pixel(console, 260, 0)).Should().Be((Rgb(31), Rgb(Backdrop)));
         (Pixel(console, 190, 100), Pixel(console, 200, 100)).Should().Be((Rgb(21), Rgb(Backdrop)));
         (Pixel(console, 40, 160), Pixel(console, 80, 160)).Should().Be((Rgb(37), Rgb(Backdrop)));
@@ -246,9 +259,10 @@ public sealed class SceneRendererTests
             .Build();
 
         // Act
-        var console = RunComparing(rom, 4);
+        var (console, frames) = Draw(rom, 4);
 
         // Assert
+        frames.Should().Be("4879A06722B065781D4441093971B501D645844A");
         var rightmost = Enumerable.Range(0, 224)
             .Select(line => Enumerable.Range(0, 320).LastOrDefault(column => Pixel(console, column, line) != Rgb(Backdrop), -1))
             .ToArray();
@@ -274,9 +288,10 @@ public sealed class SceneRendererTests
             .Build();
 
         // Act
-        var console = RunComparing(rom, 3);
+        var (console, frames) = Draw(rom, 3);
 
         // Assert
+        frames.Should().Be("C0B9DD71F929B8DC8FC0EDA0B14E9C98489A93A4");
         (Pixel(console, 16, 8), Pixel(console, 8, 0), Pixel(console, 0, 0)).Should().Be((Rgb(20), Rgb(40, ColorIntensity.Shadow), Rgb(24)));
     }
 
@@ -284,7 +299,7 @@ public sealed class SceneRendererTests
     public void scene_renderer_should_draw_the_same_lines_as_genesis_renderer_for_a_horizontal_interrupt_that_changes_scroll_and_colour()
     {
         // Arrange
-        var still = RunComparing(Scene().Register(1, 0x44).Build(), 3);
+        var (still, _) = Draw(Scene().Register(1, 0x44).Build(), 3);
         var rom = Scene()
             .HorizontalInterrupt(handler => handler.VramWrite(HorizontalScrollTable).Data(16, 16).CramWrite(48).Data(PackedColor(7)))
             .VerticalInterrupt(handler => handler.VramWrite(HorizontalScrollTable).Data(0, 0).CramWrite(48).Data(PackedColor(24)))
@@ -293,9 +308,10 @@ public sealed class SceneRendererTests
             .Build();
 
         // Act
-        var console = RunComparing(rom, 4);
+        var (console, frames) = Draw(rom, 4);
 
         // Assert
+        frames.Should().Be("B2C73588BB2D2D73060E7496D22F7C3F24CD26BC");
         var top = Enumerable.Range(0, 60).SelectMany(line => Enumerable.Range(0, 320).Select(column => Pixel(console, column, line))).ToHashSet();
         var bottom = Enumerable.Range(70, 154).SelectMany(line => Enumerable.Range(0, 320).Select(column => Pixel(console, column, line))).ToHashSet();
         (top.Contains(Rgb(24)), top.Contains(Rgb(7)), bottom.Contains(Rgb(24)), bottom.Contains(Rgb(7))).Should().Be((true, false, false, true));
@@ -311,9 +327,10 @@ public sealed class SceneRendererTests
         var rom = Sprites(Scene(), ManySprites()).Register(1, 0x44).WaitFrames(2).Register(12, 0x00).Build();
 
         // Act
-        var console = RunComparing(rom, 5);
+        var (console, frames) = Draw(rom, 5);
 
         // Assert
+        frames.Should().Be("1B6751FB21592C3130470035285AD56C949C7D78");
         (console.Renderer.Width, Pixel(console, 0, 0), Pixel(console, 8, 0)).Should().Be((256, Rgb(24), Rgb(40)));
     }
 
@@ -460,9 +477,15 @@ public sealed class SceneRendererTests
         return colour;
     }
 
-    private GenesisConsole RunComparing(byte[] rom, int frames)
+    private (GenesisConsole Console, string FramesSha1) Draw(byte[] rom, int frames)
     {
-        return new ConsoleProgram().RunFrames(rom, frames, console => console.CompareRenderers());
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
+        var console = new ConsoleProgram().RunFrames(rom, frames, started => started.CompareRenderers(), completed =>
+        {
+            hash.AppendData([(byte)(completed.Renderer.Width >> 8), (byte)completed.Renderer.Width]);
+            hash.AppendData(completed.Renderer.Rgb);
+        });
+        return (console, Convert.ToHexString(hash.GetHashAndReset()));
     }
 
     private int Pixel(GenesisConsole console, int column, int line)
