@@ -1,6 +1,6 @@
 CURRENT TASK: the picture without raw VDP work: edited PNGs drawn in place of the ROM's patterns (stage 1), then the
   generated C# names its video ports (stage 2) and its video register and address commands (stage 3)
-STATUS: open, not started (task.examples-play is done: the six free example games play). The user asked
+STATUS: open, stage 1 done (task.examples-play is done: the six free example games play). The user asked
   (2026-12-11) for everything needed to get rid of the VDP in one session: stages 1 to 3 below, in order, each
   committed when its checks pass. Stage 1 is the loading task as planned; stages 2 and 3 follow it.
 
@@ -159,4 +159,23 @@ Start
   folder, never into resources.roms/, and give run-examples.sh an --original pass for the baseline.
 
 PROGRESS
-  (none)
+  Stage 1 done (2026-12-12).
+  - Tests: 84 green in about 12 s (IndexedPngTests 2, ResourceLoadingTests 8 new).
+  - run-examples.sh /tmp/e2e --resources: every game "shots equal" with --original and "shots with resources equal"
+    with the unchanged extracted resources loaded. Loaded/refused: battle-4tris 4 graphics, 1 composed tile;
+    breakout, pong, snake, tank-battle 6 graphics, 1 composed tile; space-shooter 10 graphics, 1 composed tile;
+    0 files refused everywhere. About 143 million pixels per run are drawn from the loaded artwork.
+  - Edited tank-battle: ram-7D831708 (the green player tank, one tile) reshaped with transparent corners and a dark
+    barrel (indices 0 and 3). Only shots 000-boot (box 232,96-240,104) and 002-game (box 40,120-48,128) changed, each
+    in exactly that 8 x 8 box; looked at: the shape shows in the live green, the black lower layer in the corners.
+  - Speed, tank-battle, long script (1011 frames), mean of 10 runs: --original 2133 ms, resources loaded 2345 ms
+    (+10 percent). Before marking drawn uploads was limited to extraction and the tile invalidation loop lost its
+    LINQ: +27 percent.
+  - How-to walked in the generated tank-battle project: command.play.sh --extract SCRIPT resources, swap_indices
+    on the font (0 and 1), the tank reshaped, the second tank saved as RGB: printed
+    "graphics/ram-2A6C38ED.png refused: not indexed (PNG colour type 2, RGB); see resources.howto/howto.change-png-resource.txt"
+    and "resources in .../resources: 5 graphics, 1 composed tiles loaded; 1 files refused"; shots showed the edits,
+    the refused tank kept its original look; --original drew the original. How-to: NAME explained, the extract
+    command for a ROM elsewhere, the report line, partial tiles.
+  - Not done: regenerating ../earthworm-jim-as-csharp. The Start section forbids touching the sibling project of a
+    commercial game while Done when asks for it; left for the user to decide.

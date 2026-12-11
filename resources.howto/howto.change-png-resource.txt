@@ -4,10 +4,14 @@ HOW TO CHANGE A PNG RESOURCE
 A graphic extracted from the game can be edited and drawn back in place of the ROM's pattern. The edit is not a free
 painting: the PNG is a sheet of 8 x 8 tiles whose pixels are palette indices, and the game still chooses the colours.
 
+NAME below is the game program: `./command.play.sh` (or command.play.ps1) in the generated project, which runs it
+with rom.bin of the project folder, or NAME.exe / `dotnet NAME.dll` in a release build.
+
 1. Get the files
-   - Run the game and press F12, or run `NAME --extract SCRIPT_FILE resources ROM_FILE`. The folder resources/ next to
-     the ROM gets graphics/, palettes/ and resources.txt. Existing files are never overwritten, so a later extraction
-     adds graphics without touching your edits.
+   - Run the game and press F12, or run `NAME --extract SCRIPT_FILE resources` in the folder of rom.bin
+     (`NAME --extract SCRIPT_FILE FOLDER/resources FOLDER/GAME.bin` for a ROM elsewhere). The folder resources/ next
+     to the ROM gets graphics/, palettes/ and resources.txt. Existing files are never overwritten, so a later
+     extraction adds graphics without touching your edits.
    - Only graphics the game drew during that run are extracted. Play further (or extend the script) to get more.
 
 2. Know what a file is
@@ -37,10 +41,16 @@ painting: the PNG is a sheet of 8 x 8 tiles whose pixels are palette indices, an
 
 4. See it
    - Start the game (`command.play.sh` or `NAME ROM_FILE`): resources/ next to the ROM is loaded when it holds
-     resources.txt, and the console prints how many graphics and composed tiles were loaded and which files were
-     refused, with the reason (not indexed, interlaced, an index above 15, smaller than its layout).
+     resources.txt, and the console prints how many graphics and composed tiles were loaded and how many files were
+     refused, for example
+       resources in FOLDER/resources: 5 graphics, 1 composed tiles loaded; 1 files refused
+     Each refused file gets one line before it with the reason (not indexed, interlaced, an index above 15, smaller
+     than its layout, a layout line not understood), for example
+       graphics/ram-2A6C38ED.png refused: not indexed (PNG colour type 2, RGB); see resources.howto/howto.change-png-resource.txt
+     A refused file draws the original graphic; the other files are still used.
    - `NAME --original ROM_FILE` draws the ROM's own patterns, to compare.
-   - `NAME --script SCRIPT_FILE SHOTS ROM_FILE` writes shots with the resources loaded, for a before and after.
+   - `NAME --script SCRIPT_FILE SHOTS ROM_FILE` writes shots with the resources loaded, and with --original added the
+     shots of the original, for a before and after.
 
 5. What the game sees
    - Nothing changes for the game: video memory, palettes and registers keep the bytes the game wrote; only the pixels
@@ -49,6 +59,8 @@ painting: the PNG is a sheet of 8 x 8 tiles whose pixels are palette indices, an
      extracted from. When the game reuses the slot for something else, rewrites part of it, or copies other tiles over
      it, the original pixels come back by themselves. A graphic uploaded at several places is replaced at all of them.
    - A composed tile replaces every tile whose 32 bytes equal its original bytes.
+   - A tile only partly covered by its upload (an upload that starts or ends inside a tile) keeps its original
+     pixels.
 
 6. Not possible yet
    - True colour (RGB or RGBA) art, more than 16 colours per tile, larger tiles (2x, 4x), new palette files. These

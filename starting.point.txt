@@ -36,6 +36,9 @@ How it works
               SceneRenderer (console.Renderer) draws each line from those views and VideoClock only, never raw VRAM.
               VideoUploadRecorder (extraction only) remembers the upload behind every VRAM byte and which uploads are
               drawn; ResourceExtractor (Host) writes them as indexed PNGs with layouts and palettes.
+              Back the other way: ResourceLoader (Host) reads edited PNGs into PatternArtwork and SceneRenderer samples
+              patterns through IPatternPixels, ReplacedPatterns drawing a tile slot from the artwork while its bytes are
+              still the upload's (howto.change-png-resource.txt); video memory keeps the game's bytes.
   Host        SDL2 window, sound and pads, input settings, button scripts that run windowless and write PNGs.
   Project     genesis-recompile ROM_FILE OUTPUT_FOLDER [NAME] writes a stand-alone C# project: the recompiled
               class, Program.cs, its own copy of the Runtime and Host sources, play and release commands. The ROM
@@ -64,8 +67,9 @@ Layout
 
 Run
   dotnet test tests/GenesisRecompiler.Tests        must stay in seconds
-  tests.e2e/run-examples.sh OUT [--record] [GAME...]   recompile, build and run the free example games windowless,
-                                                       shots compared with tests.e2e/baseline (local, minutes)
+  tests.e2e/run-examples.sh OUT [--record] [--resources] [GAME...]   recompile, build and run the free example games
+                                                       windowless with --original, shots compared with tests.e2e/baseline
+                                                       (local, minutes); --resources runs again with extracted resources
   tests.e2e/compare-examples.sh OUT [GAME...]          the same script recompiled, interpreted and emulated, frame
                                                        by frame; OUT/GAME/report.txt and side-by-side pictures
   dotnet run --project src/GenesisRecompiler.Cli -- GAME.bin OUT      then: dotnet run -c Release --project OUT -- GAME.bin
@@ -73,6 +77,8 @@ Run
                                                                          prints the video port counts
   dotnet OUT/bin/Release/net10.0/NAME.dll --extract SCRIPT RESOURCES GAME.bin  writes the graphics drawn as editable
                                                                          PNGs (never overwrites); F12 in the window too
+  Play and --script draw the edited PNGs of resources/ next to GAME.bin when it holds resources.txt;
+  add --original (dotnet NAME.dll --original GAME.bin) to draw the ROM's own graphics.
   In the generated project: command.play.sh (or .ps1) plays rom.bin from its folder; command.release.sh publishes
   a self-contained build with SDL2.dll, play.bat and rom.bin to a folder or an ssh target set in
   command.release.settings (target_host, target_folder; both gitignored there).
