@@ -1,6 +1,6 @@
 CURRENT TASK: C# without the VDP: the generated game draws through a typed video scene and SDL only; GenesisVdp (port
   protocol, command latch, FIFO, DMA cycle timing, beam counter) is gone from the generated project
-STATUS: open, GenesisVdp deleted; next: typed scene operations and the writer lowering. The user asked (2026-12-12): "c# without VDP. Only SDL." The previous task
+STATUS: open, GenesisVdp deleted, typed video calls written; next: the project writer check and play speed. The user asked (2026-12-12): "c# without VDP. Only SDL." The previous task
   (resources.history/task.png-loading-and-named-video.txt) named ports and commands but left GenesisVdp running
   every game; this task removes it.
 
@@ -81,6 +81,27 @@ PROGRESS
     93 tests green; compare-examples.sh all six interpreter-equal for 1011 frames; run-examples.sh all six shots
     equal; --resources (pong) loads 6 graphics and 1 composed tile, shots equal. The generated project has no
     GenesisVdp or IVideoTiming source. The comparator's independent emulator keeps its own copy (tests.e2e only).
+  - Typed calls (user, 2026-12-12: "go on with the typed calls"). VideoPortAdapter gained SetRegister and SetAddress;
+    WriteControl decodes into SetRegister, a half-written address command keeps the port path. RecompiledMachine
+    SetVideoRegister / SetVideoAddress and the new WriteVideoData go to IRecompiledVideo (GenesisConsole) without the
+    bus when the port location is the control or data port at run time, else they do the plain move. Flags as the
+    move. The console logs the same port words (long second word at port + 2) so the comparator's write log stays
+    equal. The writer lowers word and long writes to the data port (absolute or (An) known to hold it) to
+    WriteVideoData. Lowering is per instruction, never merged: interrupts are taken between instructions, so a merged
+    call would move the vertical interrupt and break equality with the interpreter.
+    Left as bus accesses on purpose: control words computed in registers (the adapter decodes them), status, counter
+    and data reads, mirrors, byte writes. instruction_writer_should_name_the_video_data_counter_and_sound_ports_and_their_mirrors:
+    its first expected line changed from a Move to WriteVideoData (the other seven unchanged).
+    New tests: video_port_adapter_should_set_registers_and_addresses_like_the_port_words,
+    instruction_writer_should_lower_an_address_command_and_its_data_writes,
+    recompiled_machine_should_send_writes_at_the_video_ports_to_the_video_and_others_to_memory,
+    recompiled_routines_should_equal_the_reference_when_video_writes_are_lowered (memory, registers, flags and the port
+    write log; a mutation of the long data write fails it). 97 tests green; compare-examples.sh all six
+    interpreter-equal for 1011 frames; run-examples.sh all six shots equal.
+    Counts in the generated code (typed register / address / data; left computed control writes / reads):
+      battle-4tris 17 / 11 / 112; 64 / 36      breakout 19 / 13 / 219; 78 / 37      pong 18 / 13 / 99; 24 / 26
+      snake 14 / 14 / 76; 29 / 21              space-shooter 17 / 14 / 90; 50 / 29  tank-battle 19 / 14 / 90; 44 / 24
+    Every left control write is a command computed in a register (move.l d0/d1/a3/disp(sp), VDP_CTRL).
   Old plan line, done: after approval re-record tests.e2e/baseline, change or delete that test, delete GenesisVdp.cs and the DMA
   wait plumbing (IVideoTiming, Z80WaitingForDma, WaitForProcessor); then the typed scene operations and the writer
   lowering of the stages above; then the project writer check that no chip source is copied.

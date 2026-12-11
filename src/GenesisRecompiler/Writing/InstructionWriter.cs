@@ -26,6 +26,7 @@ public sealed class RecompilerGap(Instruction instruction, string reason)
 
 public sealed class InstructionWriter(string machine)
 {
+    private const uint DataPort = 0xC00000;
     private readonly VideoPortNames videoPorts = new();
     private readonly VideoCommandNames videoCommands = new();
 
@@ -119,6 +120,7 @@ public sealed class InstructionWriter(string machine)
         {
             Operation.NoOperation => [],
             Operation.Move when VideoCommand(instruction, registers) is { } command => [command],
+            Operation.Move when VideoData(instruction, registers) is { } write => [write],
             Operation.Move => [$"{machine}.Move({Size(size)}, {Location(source!, size)}, {Location(destination!, size)});"],
             Operation.MoveAddress when source is { Mode: AddressingMode.Immediate } && size == OperandSize.Long && videoPorts.Name(source.Value) is { } port =>
                 [$"{machine}.MoveAddress({Size(size)}, {machine}.Immediate({port}), {destination!.Register});"],
@@ -206,6 +208,27 @@ public sealed class InstructionWriter(string machine)
         }
 
         return $"{machine}.{call}{port});";
+    }
+
+    private string? VideoData(Instruction instruction, AddressRegisterValues registers)
+    {
+        if (instruction.Size is not (OperandSize.Word or OperandSize.Long) || instruction.Destination is not { } destination)
+        {
+            return null;
+        }
+
+        var port = destination switch
+        {
+            { Mode: AddressingMode.AbsoluteLong or AddressingMode.AbsoluteShort } when (destination.Value & 0xFFFFFF) == DataPort => "",
+            { Mode: AddressingMode.Indirect } when registers.Value(destination.Register) is DataPort => $", {Location(destination, instruction.Size)}",
+            _ => null
+        };
+        if (port is null)
+        {
+            return null;
+        }
+
+        return $"{machine}.WriteVideoData({Size(instruction.Size)}, {Location(instruction.Source!, instruction.Size)}{port});";
     }
 
     private string Arithmetic(string verb, Instruction instruction)

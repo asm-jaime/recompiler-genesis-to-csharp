@@ -73,9 +73,9 @@ public sealed class VideoPortAdapter : IVideoPorts
 
     public void WriteControl(ushort value)
     {
-        portUpload = null;
         if (pending)
         {
+            portUpload = null;
             pending = false;
             address = (ushort)(((value & 3) << 14) | (address & 0x3FFF));
             code = (code & 3) | ((value >> 2) & 0x3C);
@@ -83,24 +83,40 @@ public sealed class VideoPortAdapter : IVideoPorts
             return;
         }
 
+        if ((value & 0xC000) == 0x8000)
+        {
+            SetRegister((VideoRegister)((value >> 8) & 0x1F), (byte)value);
+            return;
+        }
+
+        portUpload = null;
         address = (ushort)((address & 0xC000) | (value & 0x3FFF));
         code = (code & 0x3C) | (value >> 14);
-        if ((value & 0xC000) != 0x8000)
+        pending = true;
+    }
+
+    public void SetRegister(VideoRegister register, byte value)
+    {
+        var word = (ushort)(0x8000 | ((int)register << 8) | value);
+        if (pending)
         {
-            pending = true;
+            WriteControl(word);
             return;
         }
 
-        var register = (value >> 8) & 0x1F;
-        if (register >= registers.Count)
+        portUpload = null;
+        address = (ushort)((address & 0xC000) | (word & 0x3FFF));
+        code = (code & 0x3C) | 2;
+        var index = (int)register;
+        if (index >= registers.Count)
         {
             return;
         }
 
-        var previous = registers[register];
+        var previous = registers[index];
         var counter = ReadCounter();
-        memory.WriteRegister(register, (byte)value);
-        if (register == 0 && ((previous ^ value) & 2) != 0)
+        memory.WriteRegister(index, value);
+        if (index == 0 && ((previous ^ value) & 2) != 0)
         {
             counterLatch = null;
             if ((value & 2) != 0)
@@ -110,6 +126,22 @@ public sealed class VideoPortAdapter : IVideoPorts
         }
 
         InterruptChanged?.Invoke();
+    }
+
+    public void SetAddress(VideoAccess access, int target)
+    {
+        if (pending)
+        {
+            var command = (uint)access;
+            WriteControl((ushort)(((command & 3) << 14) | ((uint)target & 0x3FFF)));
+            WriteControl((ushort)(((command >> 2) << 4) | (((uint)target >> 14) & 3)));
+            return;
+        }
+
+        portUpload = null;
+        address = (ushort)target;
+        code = (int)access;
+        StartDma();
     }
 
     public void WriteData(ushort value)

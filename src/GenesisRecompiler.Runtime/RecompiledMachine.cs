@@ -86,6 +86,8 @@ public sealed class RecompiledMachine
 
     public IRecompiledDevices? Devices { get; init; }
 
+    public IRecompiledVideo? Video { get; init; }
+
     public uint UserStackPointer { get; set; }
 
     public uint ProgramCounter { get; private set; }
@@ -220,7 +222,15 @@ public sealed class RecompiledMachine
 
     public void SetVideoRegister(VideoRegister register, int value, RecompiledLocation port)
     {
-        Move(RecompiledSize.Word, Immediate(0x8000u | ((uint)register << 8) | ((uint)value & 0xFF)), port);
+        var word = 0x8000u | ((uint)register << 8) | ((uint)value & 0xFF);
+        if (Video is null || IsPort(port, VideoPorts.Control) is false)
+        {
+            Move(RecompiledSize.Word, Immediate(word), port);
+            return;
+        }
+
+        LogicFlags(word, RecompiledSize.Word);
+        Video.SetVideoRegister(register, (byte)value);
     }
 
     public void SetVideoAddress(VideoAccess access, int address)
@@ -232,7 +242,32 @@ public sealed class RecompiledMachine
     {
         var code = (uint)access;
         var command = ((code & 3) << 30) | ((uint)(address & 0x3FFF) << 16) | ((code >> 2) << 4) | (((uint)address >> 14) & 3);
-        Move(RecompiledSize.Long, Immediate(command), port);
+        if (Video is null || IsPort(port, VideoPorts.Control) is false)
+        {
+            Move(RecompiledSize.Long, Immediate(command), port);
+            return;
+        }
+
+        LogicFlags(command, RecompiledSize.Long);
+        Video.SetVideoAddress(access, address);
+    }
+
+    public void WriteVideoData(RecompiledSize size, RecompiledLocation source)
+    {
+        WriteVideoData(size, source, Absolute(VideoPorts.Data));
+    }
+
+    public void WriteVideoData(RecompiledSize size, RecompiledLocation source, RecompiledLocation port)
+    {
+        var value = Read(source, size);
+        LogicFlags(value, size);
+        if (Video is null || size == RecompiledSize.Byte || IsPort(port, VideoPorts.Data) is false)
+        {
+            Write(port, size, value);
+            return;
+        }
+
+        Video.WriteVideoData(size, value);
     }
 
     public void MoveAddress(RecompiledSize size, RecompiledLocation source, int register)
@@ -776,6 +811,11 @@ public sealed class RecompiledMachine
     public void WriteMemory(uint address, RecompiledSize size, uint value)
     {
         memory.Write(this, address & 0xFFFFFF, size, value);
+    }
+
+    private bool IsPort(RecompiledLocation location, uint port)
+    {
+        return location.Kind == RecompiledLocationKind.Memory && (location.Address & 0xFFFFFF) == port;
     }
 
     private uint MoveMultipleFrom(RecompiledSize size, ushort registers, uint location)

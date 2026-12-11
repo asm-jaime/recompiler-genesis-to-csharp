@@ -3,7 +3,7 @@ using GenesisRecompiler.Runtime.Video;
 
 namespace GenesisRecompiler.Runtime.Hardware;
 
-public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
+public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices, IRecompiledVideo
 {
     private const uint NeverReturns = 0xFFFFFFFF;
     private const ushort PowerOnStatus = 0x2700;
@@ -47,7 +47,7 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
         }
 
         Renderer = new SceneRenderer(Video, VideoMemory, Clock) { PlayMode = true };
-        machine = new RecompiledMachine(this) { Devices = this };
+        machine = new RecompiledMachine(this) { Devices = this, Video = this };
         program = createProgram(machine);
         sound = new Z80Cpu(Bus);
         Bus.Z80Reset = sound.Reset;
@@ -190,6 +190,41 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices
                 Bus.WriteWord((address + 2) & 0xFFFFFF, (ushort)value, M68000AccessKind.Write, true);
                 break;
         }
+    }
+
+    public void SetVideoRegister(VideoRegister register, byte value)
+    {
+        ReportVideoWrite(VideoPorts.Control, (ushort)(0x8000 | ((int)register << 8) | value));
+        Bus.Video.SetRegister(register, value);
+    }
+
+    public void SetVideoAddress(VideoAccess access, int address)
+    {
+        var code = (int)access;
+        ReportVideoWrite(VideoPorts.Control, (ushort)(((code & 3) << 14) | (address & 0x3FFF)));
+        ReportVideoWrite(VideoPorts.ControlMirror, (ushort)(((code >> 2) << 4) | ((address >> 14) & 3)));
+        Bus.Video.SetAddress(access, address);
+    }
+
+    public void WriteVideoData(RecompiledSize size, uint value)
+    {
+        if (size == RecompiledSize.Long)
+        {
+            ReportVideoWrite(VideoPorts.Data, (ushort)(value >> 16));
+            Bus.Video.WriteData((ushort)(value >> 16));
+            ReportVideoWrite(VideoPorts.DataMirror, (ushort)value);
+            Bus.Video.WriteData((ushort)value);
+            return;
+        }
+
+        ReportVideoWrite(VideoPorts.Data, (ushort)value);
+        Bus.Video.WriteData((ushort)value);
+    }
+
+    private void ReportVideoWrite(uint port, ushort value)
+    {
+        Clock.MasterCycles = cycles;
+        Bus.PortWritten?.Invoke(new GenesisPortWrite("VDP", port, 2, value));
     }
 
     private void TakeInterrupt(RecompiledMachine executing, uint address, int level)

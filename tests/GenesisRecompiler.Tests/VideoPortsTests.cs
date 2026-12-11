@@ -69,4 +69,67 @@ public sealed class VideoPortsTests
         Enumerable.Range(0, 4).Select(memory.ReadVram).Should().Equal(0x11, 0x11, 0x11, 0x11);
         (memory.ReadRegister(19), memory.ReadRegister(20)).Should().Be(((byte)0, (byte)0));
     }
+
+    [Test]
+    public void video_port_adapter_should_set_registers_and_addresses_like_the_port_words()
+    {
+        // Arrange
+        var portMemory = new VideoMemory();
+        var typedMemory = new VideoMemory();
+        var ports = new VideoPortAdapter(new VideoClock(), portMemory, portMemory.Registers);
+        var typed = new VideoPortAdapter(new VideoClock(), typedMemory, typedMemory.Registers);
+
+        // Act
+        foreach (var word in new ushort[] { 0x8114, 0x8F02, 0x5234, 0x0000 })
+        {
+            ports.WriteControl(word);
+        }
+
+        typed.SetRegister(VideoRegister.ModeSet2, 0x14);
+        typed.SetRegister(VideoRegister.AutoIncrement, 0x02);
+        typed.SetAddress(VideoAccess.VramWrite, 0x1234);
+        foreach (var adapter in new[] { ports, typed })
+        {
+            adapter.WriteData(0xABCD);
+        }
+
+        ports.WriteControl(0x8F04);
+        typed.SetRegister(VideoRegister.AutoIncrement, 0x04);
+        ports.WriteControl(0xC022);
+        ports.WriteControl(0x0000);
+        typed.SetAddress(VideoAccess.CramWrite, 0x0022);
+        foreach (var adapter in new[] { ports, typed })
+        {
+            adapter.WriteData(0x0EEE);
+            adapter.WriteControl(0x4100);
+        }
+
+        ports.WriteControl(0x8F02);
+        typed.SetRegister(VideoRegister.AutoIncrement, 0x02);
+        foreach (var adapter in new[] { ports, typed })
+        {
+            adapter.WriteData(0x2222);
+        }
+
+        foreach (var word in new ushort[] { 0x8114, 0x9303, 0x9400, 0x9780, 0x6000, 0x0080 })
+        {
+            ports.WriteControl(word);
+        }
+
+        typed.SetRegister(VideoRegister.ModeSet2, 0x14);
+        typed.SetRegister(VideoRegister.DmaLengthLow, 0x03);
+        typed.SetRegister(VideoRegister.DmaLengthHigh, 0x00);
+        typed.SetRegister(VideoRegister.DmaSourceHigh, 0x80);
+        typed.SetAddress(VideoAccess.VramDma, 0x2000);
+        foreach (var adapter in new[] { ports, typed })
+        {
+            adapter.WriteData(0x5A00);
+        }
+
+        // Assert
+        Enumerable.Range(0, 0x10000).Select(typedMemory.ReadVram).Should().Equal(Enumerable.Range(0, 0x10000).Select(portMemory.ReadVram));
+        Enumerable.Range(0, 64).Select(index => typedMemory.ReadCram(index * 2)).Should().Equal(Enumerable.Range(0, 64).Select(index => portMemory.ReadCram(index * 2)));
+        Enumerable.Range(0, 24).Select(typedMemory.ReadRegister).Should().Equal(Enumerable.Range(0, 24).Select(portMemory.ReadRegister));
+        (typedMemory.ReadVram(0x1234), typedMemory.ReadCram(0x22), typedMemory.ReadVram(0x8100), typedMemory.ReadVram(0x2005)).Should().Be(((byte)0xAB, (ushort)0x1FF, (byte)0x22, (byte)0x5A));
+    }
 }

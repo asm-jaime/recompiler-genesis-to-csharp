@@ -23,6 +23,21 @@ public sealed class CountingVideoPorts(IVideoPorts ports, VideoClock clock) : IV
         ports.WriteControl(value);
     }
 
+    public void SetRegister(VideoRegister register, byte value)
+    {
+        ControlWrites++;
+        CountActiveDisplayWrite();
+        ports.SetRegister(register, value);
+    }
+
+    public void SetAddress(VideoAccess access, int address)
+    {
+        ControlWrites += 2;
+        CountActiveDisplayWrite();
+        CountActiveDisplayWrite();
+        ports.SetAddress(access, address);
+    }
+
     public ushort ReadData()
     {
         DataReads++;

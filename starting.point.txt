@@ -29,9 +29,13 @@ How it works
   Runtime     RecompiledMachine (registers, flags, memory access) is what recompiled code calls. GenesisConsole
               holds the rest: video scene and renderer, YM2612, PSG, Z80 running the game's own sound driver,
               controller ports, SRAM, interrupts and frame timing, NTSC or PAL from the ROM header.
-  Video       No model of the video chip: the bus reaches Runtime/Video/ through IVideoPorts; VideoPortAdapter turns
-              port words into writes (DMA, fill and copy finish when started; status and counter come from the frame
-              clock; no FIFO, slots or bus stalls) to VideoMemory, the one store of VRAM,
+  Video       No model of the video chip. Recompiled code calls typed video operations where the writer proves the
+              port: machine.SetVideoRegister / SetVideoAddress (immediate commands) and WriteVideoData (data port writes)
+              reach the console through IRecompiledVideo and VideoPortAdapter.SetRegister / SetAddress / WriteData
+              without the bus; a port not proven at run time falls back to the plain write. Commands computed in
+              registers, reads and mirrors stay bus accesses through IVideoPorts, and VideoPortAdapter decodes those
+              words into the same operations (DMA, fill and copy finish when started; status and counter come from the
+              frame clock; no FIFO, slots or bus stalls). Everything lands in VideoMemory, the one store of VRAM,
               CRAM, VSRAM, registers and sprite cache; VideoClock is the console's clock; console.Video (VideoScene)
               reads palettes, patterns, planes, window, sprites and scroll as typed views through the registers.
               SceneRenderer (console.Renderer) draws each line from those views and VideoClock only, never raw VRAM.

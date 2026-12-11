@@ -70,7 +70,7 @@ public sealed class InstructionWriterTests
 
         // Assert
         statements.Should().Equal(
-            "machine.Move(RecompiledSize.Word, machine.Data(0), machine.Absolute(VideoPorts.Data));",
+            "machine.WriteVideoData(RecompiledSize.Word, machine.Data(0));",
             "machine.Move(RecompiledSize.Word, machine.Data(0), machine.Absolute(VideoPorts.DataMirror));",
             "machine.Move(RecompiledSize.Long, machine.Data(0), machine.Absolute(VideoPorts.ControlMirror));",
             "machine.Move(RecompiledSize.Word, machine.Absolute(VideoPorts.Counter), machine.Data(0));",
@@ -173,6 +173,37 @@ public sealed class InstructionWriterTests
         register.Should().Be("machine.SetVideoRegister(VideoRegister.ModeSet2, 0x64, machine.Indirect(6));");
         address.Should().Be("machine.SetVideoAddress(VideoAccess.VramWrite, 0xC000, machine.Indirect(6));");
         unknown.Should().Be("machine.Move(RecompiledSize.Word, machine.Immediate(0x8164), machine.Indirect(6));");
+    }
+
+    [Test]
+    public void instruction_writer_should_lower_an_address_command_and_its_data_writes()
+    {
+        // Arrange
+        var memory = new ProgramMemory(0x100,
+            0x23FC, 0xC000, 0x0000, 0x00C0, 0x0004,
+            0x33FC, 0x0EEE, 0x00C0, 0x0000,
+            0x33C0, 0x00C0, 0x0000,
+            0x23D8, 0x00C0, 0x0000,
+            0x3A81,
+            0x13C0, 0x00C0, 0x0000);
+        var registers = new AddressRegisterValues();
+        registers.Update(new InstructionDecoder().Decode(new ProgramMemory(0x200, 0x4BF9, 0x00C0, 0x0000), 0x200), 0xC00000);
+
+        // Act
+        var statements = new[] { 0x100u, 0x10Au, 0x112u, 0x118u, 0x11Eu, 0x120u }
+            .Select(address => new InstructionWriter("machine").Write(new InstructionDecoder().Decode(memory, address), new Vectors.VectorTransfer(), registers)[0])
+            .ToList();
+        var unknown = Write(memory, 0x11E);
+
+        // Assert
+        statements.Should().Equal(
+            "machine.SetVideoAddress(VideoAccess.CramWrite, 0x0000);",
+            "machine.WriteVideoData(RecompiledSize.Word, machine.Immediate(0xEEE));",
+            "machine.WriteVideoData(RecompiledSize.Word, machine.Data(0));",
+            "machine.WriteVideoData(RecompiledSize.Long, machine.PostIncrement(0, RecompiledSize.Long));",
+            "machine.WriteVideoData(RecompiledSize.Word, machine.Data(1), machine.Indirect(5));",
+            "machine.Move(RecompiledSize.Byte, machine.Data(0), machine.Absolute(VideoPorts.Data));");
+        unknown.Should().Be("machine.Move(RecompiledSize.Word, machine.Data(1), machine.Indirect(5));");
     }
 
     private string Write(ProgramMemory memory, uint address)
