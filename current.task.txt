@@ -10,6 +10,18 @@ Facts measured before planning (windowless script runs, scratch copies with coun
       Earthworm Jim (local only), 2171 frames: 673120 YM writes (all from the 68000, about 310 a frame), 48 PSG
     So the sound driver of these games is 68000 code that is already C#. There is no Z80 driver to recompile for
     them; the "chip" left is the synthesizer (GenesisYm2612, GenesisPsg) and the port protocol in front of it.
+  - Local commercial ROMs (resources.games.genesis/, git-ignored; one clean dump per game from the user's set),
+    measured with --script's sound counts (2729 frames, one game at a time):
+      Cool Spot: FM 637314 writes all from the Z80, DAC samples 152463 from the Z80, PSG 678 from the Z80
+      Aero the Acro-Bat: FM 583120 all from the Z80, DAC samples 132257 from the Z80, PSG 8 from the Z80
+      Disney's Aladdin, Kid Chameleon: FM and DAC all from the Z80 as well
+    So two kinds of game: the sound driver is 68000 code (examples, Earthworm Jim: already C#) or a Z80 program
+    (most of the commercial ones measured). For the second kind the chip goes only if the Z80 driver is recompiled
+    to C# too (it then writes typed FM calls like the 68000 drivers) or its output is recorded per request.
+    Whether every game can lose the chip is not known; each game is measured first.
+  - A batch of 40 games ran 6 builds at once and ran the machine out of memory (Dynamite Headdy's recompiled C# was
+    983 MB). Rule from now: one game at a time, the generated source size checked first (over 30 MB not built),
+    builds with DOTNET_GCHeapHardLimit=0x200000000, -nodeReuse:false, -p:UseSharedCompilation=false.
   - Earthworm Jim's 68000 reaches the YM through computed addresses (no 0xA04000 literal in its C#); the example
     games use literals (42 YM sites each).
   - Unknown yet: whether a sound request always produces the same register stream (fixed songs) or reacts to the
