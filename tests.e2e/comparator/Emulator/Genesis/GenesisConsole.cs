@@ -6,11 +6,11 @@ namespace GenesisRecompiler.Comparator.Emulator;
 public sealed class GenesisConsole
 {
     public const int MasterCyclesPerLine = 3420;
-    public const int LinesPerFrame = 262;
-    public const int MasterCyclesPerFrame = MasterCyclesPerLine * LinesPerFrame;
+    public int LinesPerFrame => Bus.Region.LinesPerFrame;
+    public int MasterCyclesPerFrame => MasterCyclesPerLine * LinesPerFrame;
     private readonly M68000Processor processor;
     private readonly Z80Cpu soundProcessor;
-    private long processorCycles = (((262 - 192 + 159) * 3420 + 1004) / 7 * 7) + 280;
+    private long processorCycles;
     private long soundCycles;
     private long refreshDeadline;
     private long frameStart;
@@ -27,6 +27,7 @@ public sealed class GenesisConsole
     public GenesisConsole(byte[] cartridge, byte[]? savedRam = null, bool renderVideo = false)
     {
         Bus = new GenesisBus(cartridge);
+        processorCycles = (((LinesPerFrame - 192 + 159) * MasterCyclesPerLine + 1004) / 7 * 7) + 280;
         if (renderVideo)
         {
             Renderer = new GenesisRenderer(Bus.Vdp);
@@ -187,7 +188,7 @@ public sealed class GenesisConsole
         Bus.Vdp.Line = line;
         Bus.Vdp.LineStart = cycles;
         Bus.Vdp.MasterCycles = cycles;
-        if (line <= Bus.Vdp.ActiveHeight || line == 261)
+        if (line <= Bus.Vdp.ActiveHeight || line == LinesPerFrame - 1)
         {
             var waitingForDma = Bus.Vdp.MainBusDmaActive;
             Bus.Vdp.AdvanceDma();

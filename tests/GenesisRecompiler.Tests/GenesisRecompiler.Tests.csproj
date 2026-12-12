@@ -21,10 +21,10 @@
     <ProjectReference Include="..\..\src\GenesisRecompiler.Runtime\GenesisRecompiler.Runtime.csproj" />
     <ProjectReference Include="..\..\src\GenesisRecompiler.Host\GenesisRecompiler.Host.csproj" />
     <ProjectReference Include="..\..\reference\GenesisRecompiler.Reference\GenesisRecompiler.Reference.csproj" />
+    <ProjectReference Include="..\..\tests.e2e\comparator\GenesisRecompiler.Comparator.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="../../tests.e2e/comparator/InterpretedProgram.cs" Link="Programs/InterpretedProgram.cs" />
     <None Include="../../fixtures/m68000/samples.json.bin" Link="Vectors/samples.json.bin" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

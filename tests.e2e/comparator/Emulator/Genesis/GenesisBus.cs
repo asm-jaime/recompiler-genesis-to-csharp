@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
 using GenesisRecompiler.Reference;
 using GenesisRecompiler.Comparator.Emulator.Z80;
+using GenesisRegion = GenesisRecompiler.Runtime.Hardware.GenesisRegion;
+using GenesisRegionReader = GenesisRecompiler.Runtime.Hardware.GenesisRegionReader;
 
 namespace GenesisRecompiler.Comparator.Emulator;
 
@@ -21,6 +23,8 @@ public sealed class GenesisBus : IM68000Bus, IZ80Bus
     public GenesisBus(GenesisCartridge cartridge)
     {
         this.cartridge = cartridge.Bytes;
+        Region = new GenesisRegionReader().Read(this.cartridge);
+        Vdp.LinesPerFrame = Region.LinesPerFrame;
         Vdp.ReadDmaWord = address => ReadWord(address, M68000AccessKind.Read, true);
         if (this.cartridge.Length >= 0x1BC && this.cartridge[0x1B0] == 'R' && this.cartridge[0x1B1] == 'A')
         {
@@ -30,6 +34,7 @@ public sealed class GenesisBus : IM68000Bus, IZ80Bus
     }
 
     internal byte[] Cartridge => cartridge;
+    public GenesisRegion Region { get; }
     public byte[] Ram { get; } = new byte[65536];
     public byte[] Z80Ram { get; } = new byte[8192];
     public byte[] Sram { get; } = new byte[65536];
@@ -431,7 +436,7 @@ public sealed class GenesisBus : IM68000Bus, IZ80Bus
     {
         return register switch
         {
-            0 => 0xA0,
+            0 => Region.VersionRegister,
             1 => FirstPad.ReadData(),
             2 => SecondPad.ReadData(),
             3 => 0x3F,

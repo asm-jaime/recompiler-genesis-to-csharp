@@ -1,4 +1,11 @@
-STATUS  No active task.
+CURRENT TASK  Compare regions and recompile CHK
+STATUS  In progress. Roadmap step 4.
 
-Last completed task in resources.history/task.exception-entry.txt.
-See resources.howto/howto.roadmap.txt for remaining work.
+  Verify the independent comparator selects the cartridge region and frame length using synthetic
+  ROMs. Run local comparisons one ROM at a time. Keep commercial input and results outside the repository.
+  Implement CHK.W including signed bounds, flags, vector 6, odd operand faults and return through RTE.
+  Require all 20 CHK samples to match, check the full local CHK corpus and run the whole unit suite.
+
+PROGRESS
+  Baseline at 38a4cac has 1,937 vector matches. The independent comparator now reads the region
+  instead of always using overseas NTSC. All 142 tests passed. Next, implement and verify CHK.

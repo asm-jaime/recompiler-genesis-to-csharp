@@ -28,6 +28,7 @@ public sealed class GenesisVdp
     internal byte[] SpriteCache { get; } = new byte[1024];
     public ushort Status { get; set; }
     public int Line { get; set; } = 192;
+    public int LinesPerFrame { get; internal set; } = 262;
     public long LineStart { get; set; }
     public long MasterCycles { get; set; }
     public long FrameStart { get; set; }
@@ -216,7 +217,7 @@ public sealed class GenesisVdp
         var available = LineStart + 3420 - start;
         if ((Status & 8) != 0)
         {
-            available = LineStart - ((Line - ActiveHeight) * 3420L) + ((262 - ActiveHeight - 1) * 3420L) - start;
+            available = LineStart - ((Line - ActiveHeight) * 3420L) + ((LinesPerFrame - ActiveHeight - 1) * 3420L) - start;
         }
         var count = (int)(unchecked((uint)(available * rate)) / 3420);
         if (dmaRemaining < count)
@@ -362,12 +363,12 @@ public sealed class GenesisVdp
         var vertical = Line;
         if (MasterCycles - LineStart >= 3420)
         {
-            vertical = (vertical + 1) % 262;
+            vertical = (vertical + 1) % LinesPerFrame;
         }
         var maximum = ((Registers[1] >> 2) & 3) switch { 1 => 0xEA, 3 => 0x106, _ => 0xDA };
         if (vertical > maximum)
         {
-            vertical -= 262;
+            vertical -= LinesPerFrame;
         }
         return (ushort)(((vertical & 0xFF) << 8) | horizontal);
     }
