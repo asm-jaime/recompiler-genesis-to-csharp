@@ -21,9 +21,11 @@ Next work
 
 4. 68000 instruction and exception coverage    Active
    All 100 sampled MOVEP, ABCD, SBCD and NBCD cases match. See resources.history/task.movep-and-decimal.txt.
-   Next, cover exception entry and return, trap and CHK behavior, line A and F exceptions, privilege
-   violations, trace, division by zero, odd addresses, RESET and STOP. Separate cases the writer cannot
-   emit from those the runtime refuses. Check registers, stack frames, status, PC and memory against vectors.
+   All 60 TRAP, TRAPV and RTE samples match. Exception entry switches stacks and clears trace.
+   Generated programs deliver trace through vector 9. See resources.history/task.exception-entry.txt.
+   Next, cover CHK and line A and F exceptions. Remaining gaps include other privilege violations,
+   division by zero, other address errors, RESET and STOP. Separate cases the writer cannot emit from
+   those the runtime refuses. Check registers, stack frames, status, PC and memory against vectors.
    Track missing routine targets under step 1.
 
 5. Shared Genesis runtime    Working since 2026-12-07
