@@ -10,6 +10,27 @@ namespace GenesisRecompiler.Tests;
 public sealed class RoutineWriterTests
 {
     [Test]
+    public void movep_should_transfer_alternate_bytes_without_changing_flags()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x00000200)
+            .Words(0x200, 0x207C, 0x00FF, 0x0008, 0x203C, 0x1234, 0x5678, 0x72FF, 0x44FC, 0x001F)
+            .Words(0x212, 0x0188, 0xFFF8, 0x01C8, 0xFFF9, 0x0308, 0xFFF9, 0x0548, 0xFFF9)
+            .Words(0x222, 0x40C3, 0x2828, 0xFFF8, 0x4E75);
+
+        // Act
+        var outcome = new ProgramComparison().Run(rom.Bytes);
+
+        // Assert
+        outcome.Difference.Should().BeNull();
+        outcome.Registers[1].Should().Be(0xFFFF1234u);
+        outcome.Registers[2].Should().Be(0x12345678u);
+        outcome.Registers[3].Should().Be(0x271Fu);
+        outcome.Registers[4].Should().Be(0x56127834u);
+    }
+
+    [Test]
     public void routine_writer_should_write_one_method_per_routine_with_labels_only_where_jumped()
     {
         // Arrange

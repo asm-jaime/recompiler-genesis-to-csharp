@@ -123,6 +123,7 @@ public sealed class InstructionWriter(string machine)
             Operation.Move when VideoCommand(instruction, registers) is { } command => [command],
             Operation.Move when VideoData(instruction, registers) is { } write => [write],
             Operation.Move => [$"{machine}.Move({Size(size)}, {Location(source!, size)}, {Location(destination!, size)});"],
+            Operation.MovePeripheral => [Binary("MovePeripheral", instruction)],
             Operation.MoveAddress when source is { Mode: AddressingMode.Immediate } && size == OperandSize.Long && PortName(source.Value) is { } port =>
                 [$"{machine}.MoveAddress({Size(size)}, {machine}.Immediate({port}), {destination!.Register});"],
             Operation.MoveAddress => [$"{machine}.MoveAddress({Size(size)}, {Location(source!, size)}, {destination!.Register});"],

@@ -215,6 +215,29 @@ public sealed class RecompiledMachine
         Write(destination, size, value);
     }
 
+    public void MovePeripheral(RecompiledSize size, RecompiledLocation source, RecompiledLocation destination)
+    {
+        if (source.Kind == RecompiledLocationKind.Memory)
+        {
+            uint value = 0;
+            for (var index = 0u; index < (uint)size; index++)
+            {
+                value = (value << 8) | ReadMemory(source.Address + index * 2, RecompiledSize.Byte);
+            }
+
+            Write(destination, size, value);
+            return;
+        }
+
+        var address = destination.Address;
+        var data = Read(source, size);
+        for (var shift = ((int)size - 1) * 8; shift >= 0; shift -= 8)
+        {
+            WriteMemory(address, RecompiledSize.Byte, (byte)(data >> shift));
+            address += 2;
+        }
+    }
+
     public void SelectFmRegister(int part, RecompiledLocation source, RecompiledLocation? destination = null)
     {
         WriteSound(SoundPorts.FmAddress + (uint)part * 2, source, destination);

@@ -24,12 +24,28 @@ public sealed class RecompiledVectorTests
         mismatches.Should().BeEmpty();
     }
 
-    public List<string> Check(IReadOnlyList<InstructionVector> vectors)
+    [Test]
+    public void movep_should_match_all_word_and_long_vectors()
+    {
+        // Arrange
+        var vectors = new VectorSamples().Read().Where(vector => Family(vector) is "MOVEP.w" or "MOVEP.l").ToList();
+
+        // Act
+        var mismatches = Check(vectors, requireMatch: true);
+
+        // Assert
+        vectors.Count(vector => Family(vector) == "MOVEP.w").Should().Be(VectorSamples.PerFamily);
+        vectors.Count(vector => Family(vector) == "MOVEP.l").Should().Be(VectorSamples.PerFamily);
+        mismatches.Should().BeEmpty();
+    }
+
+    public List<string> Check(IReadOnlyList<InstructionVector> vectors, bool requireMatch = false)
     {
         var decoder = new InstructionDecoder();
         var writer = new InstructionWriter("machine");
         var source = new StringBuilder("using GenesisRecompiler.Runtime;\n\npublic sealed class VectorPrograms\n{\n");
         var outcomes = new List<string>();
+        var mismatches = new List<string>();
         var runnable = new List<int>();
         for (var index = 0; index < vectors.Count; index++)
         {
@@ -49,6 +65,11 @@ public sealed class RecompiledVectorTests
             }
             catch (RecompilerGap gap)
             {
+                if (requireMatch)
+                {
+                    mismatches.Add($"{vectors[index].Name}: {gap.Message}");
+                }
+
                 outcomes.Add($"{Family(vectors[index])}: not recompiled ({instruction.Operation})");
             }
         }
@@ -56,7 +77,6 @@ public sealed class RecompiledVectorTests
         source.Append("}\n");
         var programs = new InMemoryCompiler().Compile(source.ToString()).GetType("VectorPrograms")!;
         var instance = Activator.CreateInstance(programs);
-        var mismatches = new List<string>();
         foreach (var index in runnable)
         {
             var vector = vectors[index];
@@ -75,7 +95,7 @@ public sealed class RecompiledVectorTests
                     mismatches.Add($"{vector.Name}: {difference}");
                 }
             }
-            catch (System.Reflection.TargetInvocationException failure) when (failure.InnerException is RecompiledAddressError or NotSupportedException)
+            catch (System.Reflection.TargetInvocationException failure) when (requireMatch is false && failure.InnerException is RecompiledAddressError or NotSupportedException)
             {
                 outcomes.Add($"{Family(vector)}: refused ({failure.InnerException!.GetType().Name})");
             }

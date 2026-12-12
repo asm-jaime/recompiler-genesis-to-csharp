@@ -1,5 +1,5 @@
 CURRENT TASK  Recompile MOVEP and 68000 decimal arithmetic
-STATUS  Ready to start. Roadmap step 4, first four instructions.
+STATUS  In progress. Roadmap step 4, first four instructions.
 
 Goal
   Run all 100 sampled MOVEP, ABCD, SBCD and NBCD cases as generated C# with the expected registers,
@@ -59,4 +59,6 @@ After this task
   resources.howto/howto.roadmap.txt for readability, video and sound follow-ups.
 
 PROGRESS
-  Baseline verified 2026-12-13. All 124 tests passed. Next, add the strict MOVEP vector test.
+  Baseline verified 2026-12-13. All 124 tests passed.
+  MOVEP matches all 40 samples and the alternate-byte program. All 126 tests passed, 1,761 vector matches.
+  Next, add strict ABCD and SBCD tests and chained operations.
