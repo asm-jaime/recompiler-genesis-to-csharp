@@ -2,7 +2,7 @@ ROADMAP
 -------
 
 Next work
-  Start with step 4 in current.task.txt. Implement MOVEP, ABCD, SBCD and NBCD, then exception handling.
+  Continue step 4 with 68000 exception handling.
   Continue compatibility work on unresolved control flow before restructuring generated C# in step 10.
   Steps 11 and 12 already deliver editable resources. Their remaining work is listed below.
 
@@ -20,7 +20,7 @@ Next work
    Hand-assembled programs cover each case.
 
 4. 68000 instruction and exception coverage    Active
-   First, require all 100 sampled MOVEP, ABCD, SBCD and NBCD cases to match. See current.task.txt.
+   All 100 sampled MOVEP, ABCD, SBCD and NBCD cases match. See resources.history/task.movep-and-decimal.txt.
    Next, cover exception entry and return, trap and CHK behavior, line A and F exceptions, privilege
    violations, trace, division by zero, odd addresses, RESET and STOP. Separate cases the writer cannot
    emit from those the runtime refuses. Check registers, stack frames, status, PC and memory against vectors.
