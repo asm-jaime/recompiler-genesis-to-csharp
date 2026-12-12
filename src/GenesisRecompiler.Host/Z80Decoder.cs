@@ -159,6 +159,11 @@ public sealed partial class Z80Decoder
             line = line[3..].TrimStart();
         }
 
+        if (line.Contains('#'))
+        {
+            throw new InvalidDataException("Expected hexadecimal operand");
+        }
+
         var numbers = new Queue<int>();
         var key = number.Replace(line.Replace(" ", "").Replace("\t", ""), match =>
         {

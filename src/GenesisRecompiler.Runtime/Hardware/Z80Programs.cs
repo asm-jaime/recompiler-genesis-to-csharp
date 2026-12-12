@@ -24,6 +24,7 @@ public sealed class Z80Upload(int address, byte[] original)
 public sealed class Z80Programs
 {
     private const int RamSize = 8192;
+    private readonly Dictionary<string, byte[]> replacements = [];
     private readonly bool[] written = new bool[RamSize];
     private readonly Z80Upload?[] owners = new Z80Upload?[RamSize];
     private readonly Dictionary<string, Z80Upload> executed = [];
@@ -35,6 +36,13 @@ public sealed class Z80Programs
     private Z80Access access;
 
     public IReadOnlyList<Z80Upload> Executed => uploads;
+    public int Applied { get; private set; }
+
+    public void Replace(string identity, byte[] assembled)
+    {
+        replacements[identity] = assembled;
+    }
+
     public int Resets { get; internal set; }
 
     internal void Written(int address, bool fromSoundProcessor)
@@ -70,6 +78,12 @@ public sealed class Z80Programs
             if (executed.TryGetValue(upload.Identity, out var previous))
             {
                 upload = previous;
+            }
+
+            if (replacements.TryGetValue(upload.Identity, out var assembled) && assembled.Length == first - start)
+            {
+                assembled.CopyTo(ram, start);
+                Applied++;
             }
 
             Array.Fill(owners, upload, start, first - start);

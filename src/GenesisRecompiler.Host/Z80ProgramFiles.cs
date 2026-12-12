@@ -46,6 +46,77 @@ public sealed class Z80ProgramFiles(string folder, string romSha1)
         return $"Z80 resets {programs.Resets}, executed uploads {programs.Executed.Count}, {added} new listings in {directory}";
     }
 
+    public Z80Programs Load()
+    {
+        Refusals.Clear();
+        var programs = new Z80Programs();
+        foreach (var entry in Entries())
+        {
+            var path = Path.Combine(directory, entry.Name);
+            if (File.Exists(path) is false)
+            {
+                continue;
+            }
+
+            try
+            {
+                programs.Replace(entry.Identity, Assemble(path, entry));
+            }
+            catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                Refusals.Add($"Ignoring {path}: {error.Message}");
+            }
+        }
+        return programs;
+    }
+
+    private byte[] Assemble(string path, Entry entry)
+    {
+        var bytes = new List<byte>();
+        var lineNumber = 0;
+        foreach (var source in File.ReadLines(path))
+        {
+            lineNumber++;
+            var line = source.Split(';')[0].Trim();
+            if (line.Length == 0)
+            {
+                continue;
+            }
+
+            var address = entry.Start + bytes.Count;
+            if (line.Length < 6 || char.IsWhiteSpace(line[4]) is false
+                || line[..4].Equals($"{address:X4}", StringComparison.OrdinalIgnoreCase) is false)
+            {
+                throw new InvalidDataException($"Line {lineNumber} expected address {address:X4}");
+            }
+
+            var instruction = line[4..].Trim();
+            if (instruction.StartsWith("db ", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var digit in instruction[3..].Split(',', StringSplitOptions.TrimEntries))
+                {
+                    if (digit.Length != 3 || digit[0] != '$'
+                        || byte.TryParse(digit.AsSpan(1), NumberStyles.HexNumber, null, out var value) is false)
+                    {
+                        throw new InvalidDataException($"Invalid db byte on line {lineNumber}");
+                    }
+                    bytes.Add(value);
+                }
+            }
+            else
+            {
+                bytes.AddRange(decoder.Assemble(instruction, address));
+            }
+        }
+
+        if (bytes.Count != entry.Size)
+        {
+            throw new InvalidDataException($"Expected {entry.Size} bytes, assembled {bytes.Count}");
+        }
+
+        return bytes.ToArray();
+    }
+
     private IEnumerable<Entry> Entries()
     {
         if (File.Exists(index) is false)

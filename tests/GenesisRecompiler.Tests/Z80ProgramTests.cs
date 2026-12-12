@@ -54,6 +54,55 @@ public sealed class Z80ProgramTests
         folder.Delete(true);
     }
 
+    [Test]
+    public void z80_program_files_should_assemble_only_matching_uploads_and_refuse_invalid_edits()
+    {
+        // Arrange
+        var folder = Directory.CreateTempSubdirectory();
+        var programs = new Z80Programs();
+        var files = new Z80ProgramFiles(folder.FullName, "test");
+        var rom = Upload(new VideoPortProgram(), [0x3E, 0x9F, 0x32, 0x11, 0x7F, 0x76, 0xCD]).Build();
+        var runner = new ConsoleProgram();
+        runner.RunFrames(rom, 2, target => target.UseZ80Programs(programs));
+        files.Write(programs);
+        var path = Path.Combine(folder.FullName, "z80", "program-001.asm.txt");
+        var listing = File.ReadAllText(path);
+        var writes = new List<ushort>();
+
+        // Act
+        void Run(byte[] source, Z80Programs resources)
+        {
+            runner.RunFrames(source, 2, target =>
+            {
+                target.UseZ80Programs(resources);
+                target.Bus.PortWritten = write =>
+                {
+                    if (write.Device == "PSG")
+                    {
+                        writes.Add(write.Value);
+                    }
+                };
+            });
+        }
+
+        var unchanged = files.Load();
+        Run(rom, unchanged);
+        File.WriteAllText(path, listing.Replace("ld a,$9F", "ld a,$92"));
+        var edited = files.Load();
+        Run(rom, edited);
+        Run(Upload(new VideoPortProgram(), [0x3E, 0x9F, 0x32, 0x11, 0x7F, 0x76, 0xCC]).Build(), files.Load());
+        Run(rom, new Z80ProgramFiles(folder.FullName, "other").Load());
+        File.WriteAllText(path, listing.Replace("ld a,$9F", "nop"));
+        Run(rom, files.Load());
+
+        // Assert
+        unchanged.Applied.Should().Be(1);
+        edited.Applied.Should().Be(1);
+        writes.Should().Equal(0x9F, 0x92, 0x9F, 0x9F, 0x9F);
+        files.Refusals.Should().ContainSingle().Which.Should().Contain("program-001.asm.txt");
+        folder.Delete(true);
+    }
+
     private VideoPortProgram Upload(VideoPortProgram program, byte[] bytes)
     {
         program.Words(0x33FC, 0x0100, 0x00A1, 0x1100, 0x33FC, 0x0100, 0x00A1, 0x1200);

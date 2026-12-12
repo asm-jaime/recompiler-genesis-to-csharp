@@ -107,3 +107,5 @@ PROGRESS
   6. Name proven routines, memory and hardware accesses. Leave uncertain song and instrument meanings open.
   - Stage 2. All 2048 opcode and prefix combinations in the round-trip test preserve bytes. 118 tests pass.
   - Stage 3. --extract and F12 write indexed assembly. Repeated extraction preserves files. 119 tests pass.
+  - Stage 4. Window and --script assemble listings on launch. The host checks ROM, RAM address, original SHA256,
+    every line address and total length. Invalid files fall back per program. 120 tests pass.

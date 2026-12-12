@@ -44,7 +44,7 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
               --script SCRIPT_FILE OUTPUT_FOLDER [ROM_FILE] run windowless and write PNG shots and stereo sound.wav
               --extract SCRIPT_FILE RESOURCES_FOLDER [ROM_FILE] export indexed PNGs, palettes, mono WAV files and Z80 assembly
             in the window F12 saves graphics, sounds and Z80 programs used so far into {ResourcesFolder}/ next to ROM_FILE
-            play and --script use edited PNGs and WAV files listed in {ResourceIndex} and sounds.txt
+            play and --script load edited PNGs, WAV files and Z80 assembly from {ResourcesFolder}/
             --original uses the game's own graphics and sound
             """);
         return 2;
@@ -100,7 +100,7 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
         LoadResources(console, romPath);
         var resources = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(romPath))!, ResourcesFolder);
         var files = new SoundResourceFiles(resources, romSha1);
-        var programs = new Z80Programs();
+        var programs = LoadPrograms(resources);
         console.UseZ80Programs(programs);
         var sounds = LoadSounds(files);
         console.EnableSound(block => audio?.Submit(block), sounds);
@@ -181,6 +181,11 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
         else
         {
             replaced = LoadResources(console, romPath);
+            if (original is false)
+            {
+                programs = LoadPrograms(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(romPath))!, ResourcesFolder));
+                console.UseZ80Programs(programs);
+            }
         }
 
         var folder = resourcesFolder ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(romPath))!, ResourcesFolder);
@@ -233,6 +238,7 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
         Console.WriteLine(console.Bus.SoundWrites.Report());
         var counts = console.Bus.SoundWrites;
         Console.WriteLine($"68000 sound writes: {counts.Typed} typed, {counts.MainFm + counts.MainPsg - counts.Typed} through memory");
+        Console.WriteLine($"Z80 uploads assembled from text: {programs.Applied}");
         Console.WriteLine($"sounds played from edited WAV files: {sounds?.Replacements ?? 0}");
         if (console.Audio?.Failure is { } failure)
         {
@@ -250,6 +256,22 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
             Console.WriteLine(files.Write(sounds));
         }
         return result;
+    }
+
+    private Z80Programs LoadPrograms(string resources)
+    {
+        if (original)
+        {
+            return new Z80Programs();
+        }
+
+        var files = new Z80ProgramFiles(resources, romSha1);
+        var programs = files.Load();
+        foreach (var refusal in files.Refusals)
+        {
+            Console.Error.WriteLine(refusal);
+        }
+        return programs;
     }
 
     private SoundResources LoadSounds(SoundResourceFiles files)
