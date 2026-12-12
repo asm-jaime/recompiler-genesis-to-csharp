@@ -103,6 +103,45 @@ public sealed class Z80ProgramTests
         folder.Delete(true);
     }
 
+    [Test]
+    public void game_host_should_preserve_z80_bytes_port_writes_and_pcm_unless_assembly_changes()
+    {
+        // Arrange
+        var folder = Directory.CreateTempSubdirectory().FullName;
+        var rom = Upload(new VideoPortProgram(), [0x21, 0x11, 0x7F, 0x36, 0x8D, 0x36, 0x05, 0x36, 0x92, 0x76]).Build();
+        var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA1.HashData(rom));
+        var host = new GameHost("Driver", hash, machine => new Comparator.InterpretedProgram(machine));
+        var script = Path.Combine(folder, "script.txt");
+        var game = Path.Combine(folder, "game.bin");
+        var resources = Path.Combine(folder, "resources");
+        var mix = Path.Combine(folder, "sound.wav");
+        var assembly = Path.Combine(resources, "z80", "program-001.asm.txt");
+        File.WriteAllBytes(game, rom);
+        File.WriteAllText(script, "wait 4");
+
+        // Act
+        host.Main(["--extract", script, resources, game]);
+        host.Main(["--script", script, folder, game]);
+        var assembled = File.ReadAllBytes(mix);
+        var writes = host.SoundWriteHash;
+        var changed = host.ChangedPrograms;
+        File.WriteAllText(assembly, File.ReadAllText(assembly).Replace("ld (hl),$92", "ld (hl),$9F"));
+        host.Main(["--script", script, folder, game]);
+        var edited = File.ReadAllBytes(mix);
+        var editedWrites = host.SoundWriteHash;
+        var edits = host.ChangedPrograms;
+        host.Main(["--original", "--script", script, folder, game]);
+
+        // Assert
+        changed.Should().Be(0);
+        edits.Should().Be(1);
+        writes.Should().Be(host.SoundWriteHash);
+        editedWrites.Should().NotBe(writes);
+        assembled.Should().Equal(File.ReadAllBytes(mix));
+        edited.Should().NotEqual(assembled);
+        Directory.Delete(folder, true);
+    }
+
     private VideoPortProgram Upload(VideoPortProgram program, byte[] bytes)
     {
         program.Words(0x33FC, 0x0100, 0x00A1, 0x1100, 0x33FC, 0x0100, 0x00A1, 0x1200);

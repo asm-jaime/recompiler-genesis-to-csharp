@@ -36,6 +36,7 @@ public sealed class Z80Programs
     private Z80Access access;
 
     public IReadOnlyList<Z80Upload> Executed => uploads;
+    public int Changed { get; private set; }
     public int Applied { get; private set; }
 
     public void Replace(string identity, byte[] assembled)
@@ -82,6 +83,10 @@ public sealed class Z80Programs
 
             if (replacements.TryGetValue(upload.Identity, out var assembled) && assembled.Length == first - start)
             {
+                if (assembled.AsSpan().SequenceEqual(upload.Original) is false)
+                {
+                    Changed++;
+                }
                 assembled.CopyTo(ram, start);
                 Applied++;
             }

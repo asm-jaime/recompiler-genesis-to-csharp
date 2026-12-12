@@ -21,6 +21,9 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
     private const string OriginalOption = "--original";
     private bool original;
 
+    public string SoundWriteHash { get; private set; } = "";
+    public int ChangedPrograms { get; private set; }
+
     public int Main(string[] args)
     {
         original = args.Contains(OriginalOption);
@@ -170,6 +173,15 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
         var script = new ButtonScript(File.ReadAllLines(scriptPath));
         var console = new GenesisConsole(rom, createProgram);
         var videoAccesses = console.CountVideoAccesses();
+        using var soundWrites = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        console.Bus.PortWritten += write =>
+        {
+            if (write.Device is "YM" or "PSG")
+            {
+                ReadOnlySpan<byte> bytes = [(byte)(write.Address >> 16), (byte)(write.Address >> 8), (byte)write.Address, (byte)write.Value];
+                soundWrites.AppendData(bytes);
+            }
+        };
         var programs = new Z80Programs();
         VideoUploadRecorder? uploads = null;
         ReplacedPatterns? replaced = null;
@@ -238,7 +250,10 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
         Console.WriteLine(console.Bus.SoundWrites.Report());
         var counts = console.Bus.SoundWrites;
         Console.WriteLine($"68000 sound writes: {counts.Typed} typed, {counts.MainFm + counts.MainPsg - counts.Typed} through memory");
-        Console.WriteLine($"Z80 uploads assembled from text: {programs.Applied}");
+        SoundWriteHash = Convert.ToHexString(soundWrites.GetHashAndReset());
+        ChangedPrograms = programs.Changed;
+        Console.WriteLine($"sound port writes SHA256: {SoundWriteHash}");
+        Console.WriteLine($"Z80 uploads assembled from text: {programs.Applied}, changed: {ChangedPrograms}");
         Console.WriteLine($"sounds played from edited WAV files: {sounds?.Replacements ?? 0}");
         if (console.Audio?.Failure is { } failure)
         {
