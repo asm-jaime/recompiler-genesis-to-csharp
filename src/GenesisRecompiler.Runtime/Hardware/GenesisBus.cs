@@ -210,9 +210,7 @@ public sealed class GenesisBus : IZ80Bus
                 AdditionalMasterCycles += 7;
                 if ((address & 0x6000) == 0x4000)
                 {
-                    PortWritten?.Invoke(new GenesisPortWrite("YM", 0xA04000 | (address & 3), 1, value));
-                    SoundWrites.Fm((int)(address & 3), value, false);
-                    Ym2612.Write((int)(address & 3), value, Clock.MasterCycles);
+                    WriteFm((int)(address & 3), value, false, Clock.MasterCycles);
                     return;
                 }
                 WriteSoundMemory((ushort)(address & 0x7FFF), value, false);
@@ -260,14 +258,36 @@ public sealed class GenesisBus : IZ80Bus
             {
                 if ((address & 1) != 0)
                 {
-                    PortWritten?.Invoke(new GenesisPortWrite("PSG", 0xC00011, 1, value));
-                    SoundWrites.Psg(soundBankWriting);
-                    Psg.Write(value);
+                    WritePsg(value, soundBankWriting);
                 }
                 return;
             }
             WriteWord(address & 0xFFFFFE, (ushort)(value * 0x101), kind, supervisor);
         }
+    }
+
+    internal void WriteMainFm(int port, byte value)
+    {
+        if (busRequested && resetReleased)
+        {
+            AdditionalMasterCycles += 7;
+            SoundWrites.Typed++;
+            WriteFm(port, value, false, Clock.MasterCycles);
+        }
+    }
+
+    private void WriteFm(int port, byte value, bool fromSoundProcessor, long clock)
+    {
+        PortWritten?.Invoke(new GenesisPortWrite("YM", SoundPorts.FmAddress + (uint)port, 1, value));
+        SoundWrites.Fm(port, value, fromSoundProcessor);
+        Ym2612.Write(port, value, clock);
+    }
+
+    internal void WritePsg(byte value, bool fromSoundProcessor)
+    {
+        PortWritten?.Invoke(new GenesisPortWrite("PSG", SoundPorts.Psg, 1, value));
+        SoundWrites.Psg(fromSoundProcessor);
+        Psg.Write(value);
     }
 
     public void WriteWord(uint address, ushort value, M68000AccessKind kind, bool supervisor)
@@ -306,9 +326,7 @@ public sealed class GenesisBus : IZ80Bus
                 case 0x10:
                 case 0x14:
                 {
-                    PortWritten?.Invoke(new GenesisPortWrite("PSG", 0xC00011, 1, (byte)value));
-                    SoundWrites.Psg(soundBankWriting);
-                    Psg.Write((byte)value);
+                    WritePsg((byte)value, soundBankWriting);
                     break;
                 }
             }
@@ -409,9 +427,7 @@ public sealed class GenesisBus : IZ80Bus
         }
         else if (address < 0x6000)
         {
-            PortWritten?.Invoke(new GenesisPortWrite("YM", 0xA04000u | (uint)(address & 3), 1, value));
-            SoundWrites.Fm(address & 3, value, fromSoundProcessor);
-            Ym2612.Write(address & 3, value, FrameStart + SoundMasterCycles + SoundAccessCycles * 15L);
+            WriteFm(address & 3, value, fromSoundProcessor, FrameStart + SoundMasterCycles + SoundAccessCycles * 15L);
         }
         else if ((address & 0xFF00) == 0x6000)
         {
@@ -433,9 +449,7 @@ public sealed class GenesisBus : IZ80Bus
         else if ((address & 0xFF19) == 0x7F11)
         {
             RequestMainBus();
-            PortWritten?.Invoke(new GenesisPortWrite("PSG", 0xC00011, 1, value));
-            SoundWrites.Psg(fromSoundProcessor);
-            Psg.Write(value);
+            WritePsg(value, fromSoundProcessor);
         }
     }
 

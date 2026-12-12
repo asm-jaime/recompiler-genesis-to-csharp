@@ -206,6 +206,24 @@ public sealed class InstructionWriterTests
         unknown.Should().Be("machine.Move(RecompiledSize.Word, machine.Data(1), machine.Indirect(5));");
     }
 
+    [Test]
+    public void instruction_writer_should_name_the_sound_ports_and_lower_fm_and_psg_writes()
+    {
+        // Arrange
+        var memory = new ProgramMemory(0x100, 0x13FC, 0x0028, 0x00A0, 0x4000, 0x13C1, 0x00A0, 0x4001,
+            0x13FC, 0x009F, 0x00C0, 0x0011, 0x1039, 0x00A0, 0x4000);
+
+        // Act
+        var statements = new uint[] { 0x100, 0x108, 0x10E, 0x116 }.Select(address => Write(memory, address));
+
+        // Assert
+        statements.Should().Equal(
+            "machine.SelectFmRegister(0, machine.Immediate(0x28));",
+            "machine.SetFmRegister(0, machine.Data(1));",
+            "machine.WritePsg(machine.Immediate(0x9F));",
+            "machine.Move(RecompiledSize.Byte, machine.Absolute(SoundPorts.FmAddress), machine.Data(0));");
+    }
+
     private string Write(ProgramMemory memory, uint address)
     {
         return new InstructionWriter("machine").Write(new InstructionDecoder().Decode(memory, address), new Vectors.VectorTransfer())[0];

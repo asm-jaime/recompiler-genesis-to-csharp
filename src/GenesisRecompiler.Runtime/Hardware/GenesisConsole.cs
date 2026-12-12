@@ -3,7 +3,7 @@ using GenesisRecompiler.Runtime.Video;
 
 namespace GenesisRecompiler.Runtime.Hardware;
 
-public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices, IRecompiledVideo
+public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices, IRecompiledVideo, IRecompiledSound
 {
     private const uint NeverReturns = 0xFFFFFFFF;
     private const ushort PowerOnStatus = 0x2700;
@@ -190,6 +190,19 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices, IRec
                 Bus.WriteWord((address + 2) & 0xFFFFFF, (ushort)value, M68000AccessKind.Write, true);
                 break;
         }
+    }
+
+    public void WriteFm(int port, byte value)
+    {
+        Clock.MasterCycles = cycles;
+        Bus.WriteMainFm(port, value);
+    }
+
+    public void WritePsg(byte value)
+    {
+        Clock.MasterCycles = cycles;
+        Bus.SoundWrites.Typed++;
+        Bus.WritePsg(value, false);
     }
 
     public void SetVideoRegister(VideoRegister register, byte value)

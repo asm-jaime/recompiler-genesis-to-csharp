@@ -5,6 +5,7 @@ public sealed class SoundWriteCounts
     private const int DacRegister = 0x2A;
     private int firstPartAddress;
 
+    public long Typed { get; internal set; }
     public long MainFm { get; private set; }
     public long SoundFm { get; private set; }
     public long MainDac { get; private set; }

@@ -215,6 +215,39 @@ public sealed class RecompiledMachine
         Write(destination, size, value);
     }
 
+    public void SelectFmRegister(int part, RecompiledLocation source, RecompiledLocation? destination = null)
+    {
+        WriteSound(SoundPorts.FmAddress + (uint)part * 2, source, destination);
+    }
+
+    public void SetFmRegister(int part, RecompiledLocation source, RecompiledLocation? destination = null)
+    {
+        WriteSound(SoundPorts.FmData + (uint)part * 2, source, destination);
+    }
+
+    public void WritePsg(RecompiledLocation source, RecompiledLocation? destination = null)
+    {
+        WriteSound(SoundPorts.Psg, source, destination);
+    }
+
+    private void WriteSound(uint address, RecompiledLocation source, RecompiledLocation? destination)
+    {
+        var value = (byte)Read(source, RecompiledSize.Byte);
+        LogicFlags(value, RecompiledSize.Byte);
+        if (Devices is not IRecompiledSound sound || (destination is { } port && IsPort(port, address) is false))
+        {
+            Write(destination ?? Absolute(address), RecompiledSize.Byte, value);
+            return;
+        }
+
+        if (address == SoundPorts.Psg)
+        {
+            sound.WritePsg(value);
+            return;
+        }
+        sound.WriteFm((int)(address - SoundPorts.FmAddress), value);
+    }
+
     public void SetVideoRegister(VideoRegister register, int value)
     {
         SetVideoRegister(register, value, Absolute(VideoPorts.Control));

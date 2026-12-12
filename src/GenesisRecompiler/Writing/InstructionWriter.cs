@@ -119,10 +119,11 @@ public sealed class InstructionWriter(string machine)
         return instruction.Operation switch
         {
             Operation.NoOperation => [],
+            Operation.Move when SoundWrite(instruction, registers) is { } sound => [sound],
             Operation.Move when VideoCommand(instruction, registers) is { } command => [command],
             Operation.Move when VideoData(instruction, registers) is { } write => [write],
             Operation.Move => [$"{machine}.Move({Size(size)}, {Location(source!, size)}, {Location(destination!, size)});"],
-            Operation.MoveAddress when source is { Mode: AddressingMode.Immediate } && size == OperandSize.Long && videoPorts.Name(source.Value) is { } port =>
+            Operation.MoveAddress when source is { Mode: AddressingMode.Immediate } && size == OperandSize.Long && PortName(source.Value) is { } port =>
                 [$"{machine}.MoveAddress({Size(size)}, {machine}.Immediate({port}), {destination!.Register});"],
             Operation.MoveAddress => [$"{machine}.MoveAddress({Size(size)}, {Location(source!, size)}, {destination!.Register});"],
             Operation.MoveQuick => [$"{machine}.MoveQuick({(int)source!.Value}, {destination!.Register});"],
@@ -175,6 +176,50 @@ public sealed class InstructionWriter(string machine)
             Operation.MoveFromUserStack => [$"{machine}.MoveFromUserStack({destination!.Register});"],
             _ => throw new RecompilerGap(instruction, "the runtime has no operation for it")
         };
+    }
+
+    private string? PortName(uint address) => address switch
+    {
+        0xA04000 => "SoundPorts.FmAddress",
+        0xA04001 => "SoundPorts.FmData",
+        0xA04002 => "SoundPorts.FmSecondAddress",
+        0xA04003 => "SoundPorts.FmSecondData",
+        _ => videoPorts.Name(address)
+    };
+
+    private string? SoundWrite(Instruction instruction, AddressRegisterValues registers)
+    {
+        if (instruction.Size != OperandSize.Byte || instruction.Destination is not { } destination)
+        {
+            return null;
+        }
+
+        var address = destination.Mode switch
+        {
+            AddressingMode.AbsoluteLong => destination.Value,
+            AddressingMode.Indirect => registers.Value(destination.Register),
+            _ => null
+        };
+        var call = address switch
+        {
+            0xA04000 => "SelectFmRegister(0, ",
+            0xA04001 => "SetFmRegister(0, ",
+            0xA04002 => "SelectFmRegister(1, ",
+            0xA04003 => "SetFmRegister(1, ",
+            0xC00011 when destination.Mode == AddressingMode.Indirect || instruction.Source!.Mode == AddressingMode.Immediate => "WritePsg(",
+            _ => null
+        };
+        if (call is null)
+        {
+            return null;
+        }
+
+        var port = destination.Mode switch
+        {
+            AddressingMode.Indirect => $", {Location(destination, instruction.Size)}",
+            _ => ""
+        };
+        return $"{machine}.{call}{Location(instruction.Source!, instruction.Size)}{port});";
     }
 
     private string? VideoCommand(Instruction instruction, AddressRegisterValues registers)
@@ -340,7 +385,7 @@ public sealed class InstructionWriter(string machine)
             AddressingMode.PreDecrement => $"{machine}.PreDecrement({operand.Register}, {Size(size)})",
             AddressingMode.Displacement => $"{machine}.Displacement({operand.Register}, {operand.Displacement})",
             AddressingMode.Indexed => $"{machine}.Indexed({operand.Register}, {operand.Displacement}, {operand.IndexRegister}, {Boolean(operand.LongIndex)})",
-            AddressingMode.AbsoluteShort or AddressingMode.AbsoluteLong => $"{machine}.Absolute({videoPorts.Name(operand.Value) ?? $"0x{operand.Value:X}"})",
+            AddressingMode.AbsoluteShort or AddressingMode.AbsoluteLong => $"{machine}.Absolute({PortName(operand.Value) ?? $"0x{operand.Value:X}"})",
             AddressingMode.ProgramDisplacement => $"{machine}.Absolute(0x{operand.Value & 0xFFFFFF:X})",
             AddressingMode.ProgramIndexed => $"{machine}.ProgramIndexed(0x{operand.Value & 0xFFFFFF:X}, {operand.IndexRegister}, {Boolean(operand.LongIndex)})",
             _ => $"{machine}.Immediate(0x{Masked(operand.Value, size):X})"
