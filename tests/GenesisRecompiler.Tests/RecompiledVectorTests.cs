@@ -83,6 +83,20 @@ public sealed class RecompiledVectorTests
         mismatches.Should().BeEmpty();
     }
 
+    [Test]
+    public void rte_should_match_all_exception_return_vectors()
+    {
+        // Arrange
+        var vectors = new VectorSamples().Read().Where(vector => Family(vector) == "RTE").ToList();
+
+        // Act
+        var mismatches = Check(vectors, requireMatch: true);
+
+        // Assert
+        vectors.Should().HaveCount(VectorSamples.PerFamily);
+        mismatches.Should().BeEmpty();
+    }
+
     public List<string> Check(IReadOnlyList<InstructionVector> vectors, bool requireMatch = false)
     {
         var decoder = new InstructionDecoder();
@@ -99,6 +113,7 @@ public sealed class RecompiledVectorTests
             {
                 var statements = writer.Write(instruction, new VectorTransfer());
                 source.Append($"    public uint Vector{index}(RecompiledMachine machine)\n    {{\n");
+                source.Append($"        machine.Instruction(0x{instruction.Address:X});\n");
                 foreach (var statement in statements)
                 {
                     source.Append($"        {statement}\n");

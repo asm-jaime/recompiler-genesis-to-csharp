@@ -24,4 +24,6 @@ Proof
 PROGRESS
   Baseline at 919bdf5 has 1,821 matches, 547 runtime refusals and 172 cases not recompiled.
   All 40 TRAP and TRAPV samples match. User stack switching, frame contents, handler changes to
-  saved status and both TRAPV paths verified. All 134 tests passed. Next, RTE.
+  saved status and both TRAPV paths verified. All 134 tests passed.
+  All 20 RTE samples match, including privilege violations and odd target frames. Verified retry
+  and trace delivery in generated programs. All 139 tests passed. Next, user-mode interrupts.

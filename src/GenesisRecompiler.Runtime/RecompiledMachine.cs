@@ -65,9 +65,11 @@ public sealed class RecompiledMachine
     private const ushort SupervisorFlag = 0x2000;
     private const ushort TraceFlag = 0x8000;
     private const ushort DefinedStatusBits = 0xA71F;
+    private const ushort ReturnFromExceptionOpcode = 0x4E73;
 
     private readonly IRecompiledMemory memory;
     private uint resumeAddress;
+    private bool pendingTrace;
 
     public RecompiledMachine(IRecompiledMemory memory)
     {
@@ -96,23 +98,47 @@ public sealed class RecompiledMachine
     {
         ProgramCounter = address;
         Devices?.Instruction(this, address);
+        ProgramCounter = address;
+    }
+
+    public void Instruction(uint address, IRecompiledProgram program)
+    {
+        if (pendingTrace)
+        {
+            pendingTrace = false;
+            program.Call(EnterException(9, address));
+            RequireReturn(address);
+        }
+
+        Instruction(address);
+        pendingTrace = (Status & TraceFlag) != 0;
     }
 
     public uint EnterException(int vector, uint returnAddress)
     {
-        var savedStatus = Status;
-        SetStatus((ushort)((Status | SupervisorFlag) & ~TraceFlag));
-        PushLong(returnAddress);
-        PushWord(savedStatus);
-        return InstructionAddress(ReadMemory((uint)vector * 4, RecompiledSize.Long));
+        PushExceptionFrame(returnAddress);
+        return ExceptionHandler(vector);
     }
 
     public void ReturnFromException()
     {
-        RequireSupervisor("RTE");
+        if ((Status & SupervisorFlag) == 0)
+        {
+            pendingTrace = false;
+            ReturnedTo = EnterException(8, ProgramCounter);
+            return;
+        }
+
         var status = PopWord();
-        ReturnedTo = InstructionAddress(PopLong());
+        var target = PopLong();
         SetStatus((ushort)status);
+        if ((target & 1) != 0)
+        {
+            ReturnedTo = InstructionFetchError(target, ReturnFromExceptionOpcode);
+            return;
+        }
+
+        ReturnedTo = target;
     }
 
     public uint InstructionAddress(uint target)
@@ -930,14 +956,38 @@ public sealed class RecompiledMachine
         return location;
     }
 
+    private void PushExceptionFrame(uint returnAddress)
+    {
+        var savedStatus = Status;
+        SetStatus((ushort)((Status | SupervisorFlag) & ~TraceFlag));
+        PushLong(returnAddress);
+        PushWord(savedStatus);
+    }
+
+    private uint ExceptionHandler(int vector)
+    {
+        return InstructionAddress(ReadMemory((uint)vector * 4, RecompiledSize.Long));
+    }
+
+    private uint InstructionFetchError(uint target, ushort opcode)
+    {
+        pendingTrace = false;
+        var specialStatus = (uint)(opcode & 0xFFE0) | 0x12u;
+        if ((Status & SupervisorFlag) != 0)
+        {
+            specialStatus |= 4;
+        }
+
+        PushExceptionFrame(ProgramCounter + 2);
+        PushWord(opcode);
+        PushLong(target);
+        PushWord(specialStatus);
+        return ExceptionHandler(3);
+    }
+
     private void SetStatus(ushort value)
     {
         value &= DefinedStatusBits;
-        if ((value & TraceFlag) != 0)
-        {
-            throw new NotSupportedException($"Recompiled status {value:X4} enables trace");
-        }
-
         if (((value ^ Status) & SupervisorFlag) != 0)
         {
             (AddressRegisters[7], UserStackPointer) = (UserStackPointer, AddressRegisters[7]);

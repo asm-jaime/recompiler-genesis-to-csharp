@@ -41,6 +41,7 @@ public sealed class RoutineWriter
         var branchTargets = transfers.Where(instruction => instruction.Operation is Operation.Branch or Operation.DecrementAndBranch)
             .Select(instruction => instruction.Target & 0xFFFFFF);
         var points = new SortedSet<uint>(transfers.Select(instruction => instruction.Next).Concat(branchTargets).Concat(routine.JumpTargets));
+        points.UnionWith(transfers.Where(instruction => instruction.Operation == Operation.ReturnFromException).Select(instruction => instruction.Address));
         points.RemoveWhere(point => addresses.Contains(point) is false || point == routine.Entry);
         return points;
     }
@@ -223,7 +224,7 @@ public sealed class RoutineWriter
             }
 
             transfer.Following = Following(routine, index);
-            var statements = new List<string> { $"machine.Instruction(0x{instruction.Address:X});" };
+            var statements = new List<string> { $"machine.Instruction(0x{instruction.Address:X}, this);" };
             statements.AddRange(Statements(instruction, transfer, registers));
             body.Add(statements);
             registers.Update(instruction, LoadedAddress(instruction));
