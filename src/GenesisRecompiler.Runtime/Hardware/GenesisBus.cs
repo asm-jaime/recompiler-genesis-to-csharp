@@ -45,6 +45,7 @@ public sealed class GenesisBus : IZ80Bus
     public ControllerPorts Controllers { get; } = new();
     private bool soundWordWriting;
 
+    internal Z80Programs? Programs { get; set; }
     public bool Z80Running => resetReleased && busRequested is false;
     public bool Z80ResetReleased => resetReleased;
     public bool Z80BusRequested => busRequested;
@@ -237,6 +238,10 @@ public sealed class GenesisBus : IZ80Bus
             var released = (value & 1) != 0;
             if (released && resetReleased is false)
             {
+                if (Programs is not null)
+                {
+                    Programs.Resets++;
+                }
                 Z80Reset?.Invoke();
                 Sound.Reset(Clock.MasterCycles);
                 if (busRequested is false)
@@ -278,13 +283,27 @@ public sealed class GenesisBus : IZ80Bus
     private void WriteFm(int port, byte value, bool fromSoundProcessor, long clock)
     {
         PortWritten?.Invoke(new GenesisPortWrite("YM", SoundPorts.FmAddress + (uint)port, 1, value));
+        var samples = SoundWrites.SoundDac;
         SoundWrites.Fm(port, value, fromSoundProcessor);
+        if (fromSoundProcessor)
+        {
+            Programs?.Access(port switch
+            {
+                0 or 2 => Z80Access.FmAddress,
+                _ when samples != SoundWrites.SoundDac => Z80Access.Dac,
+                _ => Z80Access.FmData
+            });
+        }
         Sound.WriteFm(port, value, clock);
     }
 
     internal void WritePsg(byte value, bool fromSoundProcessor)
     {
         PortWritten?.Invoke(new GenesisPortWrite("PSG", SoundPorts.Psg, 1, value));
+        if (fromSoundProcessor)
+        {
+            Programs?.Access(Z80Access.Psg);
+        }
         SoundWrites.Psg(fromSoundProcessor);
         Sound.WritePsg(value);
     }
@@ -395,6 +414,7 @@ public sealed class GenesisBus : IZ80Bus
         if (address >= 0x8000)
         {
             RequestMainBus();
+            Programs?.Access(Z80Access.BankRead);
             soundBankReading = true;
             try
             {
@@ -422,6 +442,7 @@ public sealed class GenesisBus : IZ80Bus
                 SoundWrites.Z80Ram();
             }
 
+            Programs?.Written(address & 0x1FFF, fromSoundProcessor);
             Z80Ram[address & 0x1FFF] = value;
         }
         else if (address < 0x6000)

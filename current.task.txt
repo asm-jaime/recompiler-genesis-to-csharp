@@ -96,3 +96,12 @@ PROGRESS
     which channels each request owns, and translate that controller. Check interruptions, changing streams
     and timing before removing more of the live path. Start with the accepted writes in GenesisBus and run
     dotnet test --project tests/GenesisRecompiler.Tests --filter FullyQualifiedName~Sound.
+
+  Editable Z80 programs (agreed next stages)
+  1. Capture actual uploads, resets and executed bytes. Done. Two hand-assembled drivers run across resets,
+     unexecuted mailbox writes excluded. 117 tests pass.
+  2. Decode Z80 instruction families losslessly, reserving db for unproven bytes.
+  3. Export resources/z80/programs.txt and editable program-NNN.asm.txt.
+  4. Assemble and apply matching uploads before execution. Respect --original and preserve edits.
+  5. Compare register writes, PCM and screenshots with unchanged resources, then test a deliberate edit.
+  6. Name proven routines, memory and hardware accesses. Leave uncertain song and instrument meanings open.

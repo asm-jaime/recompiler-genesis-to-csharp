@@ -52,6 +52,8 @@ public sealed partial class Z80Cpu
         }
     }
 
+    internal Z80Programs? Programs { get; set; }
+
     public Z80State State { get; private set; } = new();
 
     public void Reset()
@@ -149,7 +151,9 @@ public sealed partial class Z80Cpu
             return 4;
         }
 
+        Programs?.Begin(State.ProgramCounter);
         Dispatch(FetchOpcode());
+        Programs?.End();
         FinishFlags();
         return cycles;
     }
@@ -210,6 +214,7 @@ public sealed partial class Z80Cpu
     private byte FetchByte()
     {
         var value = bus.ReadMemory(State.ProgramCounter);
+        Programs?.Fetch(State.ProgramCounter, value);
         State.ProgramCounter++;
         return value;
     }

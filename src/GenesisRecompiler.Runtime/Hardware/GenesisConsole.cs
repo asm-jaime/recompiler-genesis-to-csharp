@@ -60,6 +60,12 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices, IRec
 
     public GenesisBus Bus { get; }
 
+    public void UseZ80Programs(Z80Programs programs)
+    {
+        Bus.Programs = programs;
+        sound.Programs = programs;
+    }
+
     public VideoClock Clock { get; }
 
     public VideoMemory VideoMemory { get; }
@@ -421,6 +427,11 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices, IRec
         {
             soundCycles = target;
             return;
+        }
+
+        if (soundCycles < target)
+        {
+            Bus.Programs?.BeforeExecution(Bus.Z80Ram);
         }
 
         while (soundCycles < target)
