@@ -27,6 +27,7 @@ public sealed class FmChannelsSynthesizer
     private readonly Action<long, int>[] channelOutputs;
     private ushort address;
     private readonly FmTimers? timers;
+    internal FmResources? Resources { get; set; }
     public bool DacEnabled { get; private set; }
     public int DacOutput { get; private set; }
 
@@ -99,6 +100,10 @@ public sealed class FmChannelsSynthesizer
                 if (channel == 5 && DacEnabled)
                 {
                     samples[channel] = DacOutput;
+                }
+                if (Resources is not null)
+                {
+                    samples[channel] = Resources.Sample(channel, NextSampleClock, samples[channel], DacEnabled);
                 }
                 var sample = Math.Clamp(samples[channel], -8192, 8191);
                 left += panLeft[channel] switch
@@ -197,6 +202,7 @@ public sealed class FmChannelsSynthesizer
         {
             voice.SetRegister(register, value);
         }
+        Resources?.SetRegister(masterClock, register, value, DacEnabled, voices);
         timers?.SetRegister(masterClock, register, value);
     }
 }

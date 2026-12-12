@@ -10,17 +10,17 @@ public sealed class GenesisAudio
     private const ulong PowerOnResamplerOffset = 2642544548UL | (430UL << 32);
     private const uint PowerOnAmplitude = 126;
     private readonly Action<short[]> output;
-    private readonly GenesisAudioRenderer renderer;
+    public GenesisAudioRenderer Renderer { get; }
     private GenesisConsole? console;
-    public SoundScene Scene => renderer.Scene;
+    public SoundScene Scene => Renderer.Scene;
     private long lastClock;
 
-    public GenesisAudio(Action<short[]> output, uint masterClock)
+    public GenesisAudio(Action<short[]> output, uint masterClock, SoundResources? resources = null)
     {
         this.output = output;
         this.masterClock = masterClock;
-        renderer = new GenesisAudioRenderer(CreatePowerOnFm(), new PsgSynthesizer(PsgSynthesizer.CreatePowerOnState()), 0,
-            CreatePipeline(), Deliver);
+        Renderer = new GenesisAudioRenderer(CreatePowerOnFm(), new PsgSynthesizer(PsgSynthesizer.CreatePowerOnState()), 0,
+            CreatePipeline(), Deliver, resources);
     }
 
     public string? Failure { get; private set; }
@@ -49,7 +49,7 @@ public sealed class GenesisAudio
         {
             return;
         }
-        Run(() => renderer.FinishThrough(frameEnd));
+        Run(() => Renderer.FinishThrough(frameEnd));
     }
 
     private byte Mask(int register, byte value)
@@ -72,7 +72,7 @@ public sealed class GenesisAudio
         if (Failure is null)
         {
             var clock = Clock();
-            Run(() => renderer.SetFmRegister(clock, register, Mask(register & 255, value)));
+            Run(() => Renderer.SetFmRegister(clock, register, Mask(register & 255, value)));
         }
     }
 
@@ -81,7 +81,7 @@ public sealed class GenesisAudio
         if (Failure is null)
         {
             var clock = Clock();
-            Run(() => renderer.WritePsg(clock, value));
+            Run(() => Renderer.WritePsg(clock, value));
         }
     }
 
@@ -97,7 +97,7 @@ public sealed class GenesisAudio
                 clock = bus.FrameStart + bus.SoundMasterCycles + bus.SoundAccessCycles * 15L;
             }
         }
-        clock = Math.Max(clock, Math.Max(lastClock, renderer.FrameStart));
+        clock = Math.Max(clock, Math.Max(lastClock, Renderer.FrameStart));
         lastClock = clock;
         return clock;
     }

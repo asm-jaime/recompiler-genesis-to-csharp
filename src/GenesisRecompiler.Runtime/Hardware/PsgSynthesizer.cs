@@ -29,6 +29,8 @@ public sealed class PsgSynthesizer
     }
 
     public static IReadOnlyList<int> Amplitudes => amplitudes;
+    internal int SelectedChannel => state.LatchedRegister >> 1;
+    internal PsgChannelState Channel(int index) => channels[index];
     public PsgState State => state with { Channels = Array.AsReadOnly(channels.ToArray()) };
 
     public static PsgState CreatePowerOnState(int leftPreamp = 150, int rightPreamp = 150) =>

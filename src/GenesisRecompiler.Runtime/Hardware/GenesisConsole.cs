@@ -120,9 +120,9 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices, IRec
         program.Run(BinaryPrimitives.ReadUInt32BigEndian(rom.AsSpan((int)ResetVector)) & 0xFFFFFF, NeverReturns);
     }
 
-    public void EnableSound(Action<short[]> output)
+    public void EnableSound(Action<short[]> output, SoundResources? resources = null)
     {
-        Audio = new GenesisAudio(output, Bus.Region.MasterClock);
+        Audio = new GenesisAudio(output, Bus.Region.MasterClock, resources);
         Audio.Attach(this);
     }
 

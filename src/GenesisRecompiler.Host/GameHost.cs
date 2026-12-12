@@ -41,12 +41,11 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
         Console.Error.WriteLine($"""
             {title}
               [--original] [ROM_FILE]                      play in a window; ROM_FILE defaults to {DefaultRom}
-              --script SCRIPT_FILE OUTPUT_FOLDER [ROM_FILE] run a button script without a window, write PNG shots and count video port accesses
-              --extract SCRIPT_FILE RESOURCES_FOLDER [ROM_FILE] run a button script without a window and write the graphics
-                                                           it drew as indexed PNGs and palettes (shots go to RESOURCES_FOLDER/{ShotsFolder})
-            in the window F12 writes the graphics drawn since the start into {ResourcesFolder}/ next to ROM_FILE
-            play and --script draw the edited graphics of {ResourcesFolder}/ next to ROM_FILE when it holds {ResourceIndex};
-            --original draws the game's own graphics instead
+              --script SCRIPT_FILE OUTPUT_FOLDER [ROM_FILE] run windowless and write PNG shots and stereo sound.wav
+              --extract SCRIPT_FILE RESOURCES_FOLDER [ROM_FILE] export indexed PNGs, palettes and mono WAV files
+            in the window F12 saves graphics and sounds used so far into {ResourcesFolder}/ next to ROM_FILE
+            play and --script use edited PNGs and WAV files listed in {ResourceIndex} and sounds.txt
+            --original uses the game's own graphics and sound
             """);
         return 2;
     }
@@ -70,7 +69,7 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
         return rom;
     }
 
-    private GenesisConsole Start(byte[] rom, string savePath, AudioOutput? audio)
+    private GenesisConsole Start(byte[] rom, string savePath)
     {
         byte[]? save = null;
         if (File.Exists(savePath))
@@ -78,13 +77,7 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
             save = File.ReadAllBytes(savePath);
         }
 
-        var console = new GenesisConsole(rom, createProgram, save);
-        if (audio is not null)
-        {
-            console.EnableSound(audio.Submit);
-        }
-
-        return console;
+        return new GenesisConsole(rom, createProgram, save);
     }
 
     private int Play(string romPath)
@@ -101,11 +94,14 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
         Sdl.SDL_SetHint("SDL_GAMECONTROLLER_USE_BUTTON_LABELS", "1");
         using var window = new GameWindow(title, FrameWidth, FrameHeight, controls);
         using var audio = OpenAudio();
-        var console = Start(rom, savePath, audio);
+        var console = Start(rom, savePath);
         var saved = console.Bus.Sram.ToArray();
         var uploads = console.RecordUploads();
         LoadResources(console, romPath);
         var resources = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(romPath))!, ResourcesFolder);
+        var files = new SoundResourceFiles(resources, romSha1);
+        var sounds = LoadSounds(files);
+        console.EnableSound(block => audio?.Submit(block), sounds);
         var clock = Stopwatch.StartNew();
         var shownFrames = 0L;
         console.FrameCompleted = () =>
@@ -118,6 +114,7 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
             if (controls.TakeKeyPress(Sdl.KeyF12))
             {
                 Console.WriteLine(new ResourceExtractor().Write(uploads, resources).Report(resources));
+                Console.WriteLine(files.Write(sounds));
             }
 
             console.SetButtons(controls.AdvanceTick().Held, GenesisButtons.None);
@@ -181,6 +178,18 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
             replaced = LoadResources(console, romPath);
         }
 
+        var folder = resourcesFolder ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(romPath))!, ResourcesFolder);
+        var files = new SoundResourceFiles(folder, romSha1);
+        var sounds = new SoundResources();
+        ScriptAudio? mix = null;
+        if (resourcesFolder is null)
+        {
+            sounds = LoadSounds(files);
+            mix = new ScriptAudio(outputFolder);
+        }
+        using var recording = mix;
+        console.EnableSound(block => mix?.Submit(block), sounds);
+
         var png = new PngWriter();
         var shots = 0;
         void Shoot(string name)
@@ -216,6 +225,12 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
         Console.WriteLine(console.Bus.SoundWrites.Report());
         var counts = console.Bus.SoundWrites;
         Console.WriteLine($"68000 sound writes: {counts.Typed} typed, {counts.MainFm + counts.MainPsg - counts.Typed} through memory");
+        Console.WriteLine($"sounds played from edited WAV files: {sounds.Replacements}");
+        if (console.Audio?.Failure is { } failure)
+        {
+            Console.Error.WriteLine($"audio stopped: {failure}");
+            result = 1;
+        }
         if (replaced is not null)
         {
             Console.WriteLine($"pixels drawn from edited graphics: {replaced.ReplacedPixels}");
@@ -223,8 +238,24 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
         if (uploads is not null && resourcesFolder is not null)
         {
             Console.WriteLine(new ResourceExtractor().Write(uploads, resourcesFolder).Report(resourcesFolder));
+            Console.WriteLine(files.Write(sounds));
         }
         return result;
+    }
+
+    private SoundResources LoadSounds(SoundResourceFiles files)
+    {
+        if (original)
+        {
+            return new SoundResources();
+        }
+
+        var sounds = files.Load();
+        foreach (var refusal in files.Refusals)
+        {
+            Console.Error.WriteLine(refusal);
+        }
+        return sounds;
     }
 
     private ReplacedPatterns? LoadResources(GenesisConsole console, string romPath)
