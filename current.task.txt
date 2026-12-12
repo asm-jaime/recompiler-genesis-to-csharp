@@ -62,4 +62,6 @@ PROGRESS
   Baseline verified 2026-12-13. All 124 tests passed.
   MOVEP matches all 40 samples and the alternate-byte program. All 126 tests passed, 1,761 vector matches.
   ABCD and SBCD match all 40 samples, chained operations and shared A7 predecrements. All 129 tests
-  passed, 1,801 vector matches. Next, add strict NBCD tests and verify single destination resolution.
+  passed, 1,801 vector matches.
+  NBCD matches all 20 samples and the postincrement program, including the N and V flags. All 131 tests
+  passed, 1,821 vector matches. Next, verify the six examples with both end-to-end scripts above.

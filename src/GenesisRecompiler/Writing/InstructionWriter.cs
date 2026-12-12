@@ -153,6 +153,7 @@ public sealed class InstructionWriter(string machine)
             Operation.Test => [Unary("Test", instruction)],
             Operation.Negate => [Unary("Negate", instruction)],
             Operation.NegateExtended => [Unary("NegateExtended", instruction)],
+            Operation.NegateDecimal => [$"{machine}.NegateDecimal({Location(destination!, size)});"],
             Operation.Not => [Unary("Not", instruction)],
             Operation.TestAndSet => [$"{machine}.TestAndSet({Location(destination!, OperandSize.Byte)});"],
             Operation.Extend => [$"{machine}.Extend({Size(size)}, {destination!.Register});"],

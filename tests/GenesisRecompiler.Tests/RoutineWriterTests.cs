@@ -70,6 +70,27 @@ public sealed class RoutineWriterTests
     }
 
     [Test]
+    public void nbcd_should_increment_the_destination_once_and_pass_the_borrow_to_a_register()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x00000200)
+            .Words(0x200, 0x207C, 0x00FF, 0x0000, 0x30BC, 0x21AA, 0x44FC, 0x0014)
+            .Words(0x20E, 0x4818, 0x40C1, 0x4800, 0x40C2, 0x3628, 0xFFFF, 0x4E75);
+
+        // Act
+        var outcome = new ProgramComparison().Run(rom.Bytes);
+
+        // Assert
+        outcome.Difference.Should().BeNull();
+        outcome.Registers[8].Should().Be(0x00FF0001u);
+        outcome.Registers[3].Should().Be(0x78AAu);
+        outcome.Registers[1].Should().Be(0x2713u);
+        outcome.Registers[0].Should().Be(0x99u);
+        outcome.Registers[2].Should().Be(0x2719u);
+    }
+
+    [Test]
     public void routine_writer_should_write_one_method_per_routine_with_labels_only_where_jumped()
     {
         // Arrange

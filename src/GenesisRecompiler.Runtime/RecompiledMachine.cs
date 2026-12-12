@@ -396,21 +396,12 @@ public sealed class RecompiledMachine
     {
         var subtrahend = (int)Read(source, RecompiledSize.Byte);
         var original = (int)Read(destination, RecompiledSize.Byte);
-        var extend = (Status & ExtendFlag) >> 4;
-        var binary = original - subtrahend - extend;
-        var result = binary;
-        if ((original & 15) < (subtrahend & 15) + extend)
-        {
-            result -= 6;
-        }
+        SubtractDecimal(original, subtrahend, destination);
+    }
 
-        var borrow = result < 0;
-        if (binary < 0)
-        {
-            result -= 0x60;
-        }
-
-        WriteDecimal(destination, result, borrow, (binary & ~result & 0x80) != 0);
+    public void NegateDecimal(RecompiledLocation destination)
+    {
+        SubtractDecimal(0, (int)Read(destination, RecompiledSize.Byte), destination);
     }
 
     public void Compare(RecompiledSize size, RecompiledLocation source, RecompiledLocation destination)
@@ -1062,6 +1053,25 @@ public sealed class RecompiledMachine
         }
 
         return (uint)wide & mask;
+    }
+
+    private void SubtractDecimal(int original, int subtrahend, RecompiledLocation destination)
+    {
+        var extend = (Status & ExtendFlag) >> 4;
+        var binary = original - subtrahend - extend;
+        var result = binary;
+        if ((original & 15) < (subtrahend & 15) + extend)
+        {
+            result -= 6;
+        }
+
+        var borrow = result < 0;
+        if (binary < 0)
+        {
+            result -= 0x60;
+        }
+
+        WriteDecimal(destination, result, borrow, (binary & ~result & 0x80) != 0);
     }
 
     private void WriteDecimal(RecompiledLocation destination, int result, bool carry, bool overflow)
