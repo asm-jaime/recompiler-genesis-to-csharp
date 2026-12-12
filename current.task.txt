@@ -120,3 +120,5 @@ PROGRESS
     matched through frame 121 but its 68000 recompiled call target 00159E was missing at frame 131.
     Further driver-specific work needs proof of how the observed RAM and bank accesses encode requests,
     instruments and sequences. Do not infer semantic IDs from port traffic alone.
+  - Release packaging. Generated command.release.sh now includes edited resources in the same incremental
+    manifest as the program. A local release test checks the first package and a changed WAV. 124 tests pass.

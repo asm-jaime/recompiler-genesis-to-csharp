@@ -96,7 +96,7 @@ public sealed class ProjectCommands(string projectName, string title)
 
             COMMANDS
               release            (default) publish $game_name if anything changed and push the changed files to the target;
-                                 rom.bin next to this script goes with it when it is there
+                                 include rom.bin and editable graphics, sounds and Z80 programs from resources/ when present
               show               print the target
 
             OPTIONS (defaults at the top of this script, then command.release.settings next to it)
@@ -168,6 +168,17 @@ public sealed class ProjectCommands(string projectName, string title)
               dotnet publish "$project_dir/$program_name.csproj" -c Release -r "$target_runtime" --self-contained -o "$stage" -v quiet -nologo
               if [[ -f $project_dir/rom.bin ]]; then
                 cp "$project_dir/rom.bin" "$stage/rom.bin"
+              fi
+              if [[ -d $project_dir/resources ]]; then
+                (
+                  cd "$project_dir"
+                  find resources -type f \( \
+                    -path 'resources/resources.txt' -o -path 'resources/sounds.txt' -o \
+                    -path 'resources/graphics/*.png' -o -path 'resources/graphics/*.layout.txt' -o \
+                    -path 'resources/palettes/*.txt' -o -path 'resources/sounds/*.wav' -o \
+                    -path 'resources/z80/*.txt' \
+                  \) -exec cp --parents -t "$stage" {} +
+                )
               fi
               if windows_target; then
                 local sdl

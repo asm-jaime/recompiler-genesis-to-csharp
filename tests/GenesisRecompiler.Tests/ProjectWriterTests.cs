@@ -61,6 +61,51 @@ public sealed class ProjectWriterTests
     }
 
     [Test]
+    public void release_command_should_include_editable_resources_and_send_updated_files()
+    {
+        // Arrange
+        var folder = Directory.CreateTempSubdirectory();
+        var target = Path.Combine(folder.FullName, "published game");
+        var script = new ProjectCommands("TestGame", "Test Game").Files()["command.release.sh"];
+        File.WriteAllText(Path.Combine(folder.FullName, "command.release.sh"), script);
+        string[] resources = ["resources.txt", "graphics/hero.png", "graphics/hero.layout.txt", "palettes/colors.txt",
+            "sounds.txt", "sounds/voice.wav", "z80/programs.txt", "z80/program-001.asm.txt"];
+        foreach (var name in resources.Append("shots/screen.png"))
+        {
+            var path = Path.Combine(folder.FullName, "resources", name);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, name);
+        }
+
+        void Release()
+        {
+            var start = new System.Diagnostics.ProcessStartInfo("bash")
+            {
+                WorkingDirectory = folder.FullName,
+                ArgumentList =
+                {
+                    "-c", "dotnet() { mkdir -p artifacts/release/linux-x64; }; source command.release.sh --host local --runtime linux-x64 --folder 'published game'"
+                }
+            };
+            using var process = System.Diagnostics.Process.Start(start)!;
+            process.WaitForExit();
+            process.ExitCode.Should().Be(0);
+        }
+
+        // Act
+        Release();
+        var first = Directory.GetFiles(target, "*", SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(target, path)).ToArray();
+        File.WriteAllText(Path.Combine(folder.FullName, "resources", "sounds", "voice.wav"), "edited");
+        Release();
+
+        // Assert
+        first.Should().BeEquivalentTo(resources.Select(name => Path.Combine("resources", name)).Append("play.sh"));
+        File.ReadAllText(Path.Combine(target, "resources", "sounds", "voice.wav")).Should().Be("edited");
+        folder.Delete(true);
+    }
+
+    [Test]
     public void project_writer_should_write_a_project_without_the_sound_chip_protocol()
     {
         // Arrange
