@@ -62,6 +62,23 @@ public sealed class FmSynthesizerTests
         modulated.Voices.First().Operators[0].Phase.Should().BeGreaterThan(steadyPhase);
     }
 
+    [Test]
+    public void fm_synthesizer_should_advance_all_six_voices_without_allocating_per_sample()
+    {
+        // Arrange
+        var synthesizer = PowerOn();
+        Action<long, FmChannelsSample> discard = (_, _) => { };
+        synthesizer.AdvanceTo(SampleClocks, discard);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        // Act
+        synthesizer.AdvanceTo(SampleClocks * 1000, discard);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // Assert
+        allocated.Should().Be(0);
+    }
+
     private void Register(FmChannelsSynthesizer synthesizer, int bank, byte register, byte value)
     {
         synthesizer.Write(0, bank * 2, register, (_, _) => { });

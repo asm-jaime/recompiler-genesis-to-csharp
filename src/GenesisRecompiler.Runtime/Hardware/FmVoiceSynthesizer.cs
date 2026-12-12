@@ -4,7 +4,7 @@ public readonly record struct FmOperatorVoiceState(uint Phase, uint Increment, F
     FmEnvelopeParameters Parameters, bool Key, int KeyScaleShift, int KeyScale, int AttackRate,
     int DecayRate, int SustainRate, int ReleaseRate, int Multiplier, int Detune, uint AmplitudeMask);
 
-public sealed record FmVoiceState(int Channel, int Algorithm, int FeedbackShift,
+public readonly record struct FmVoiceState(int Channel, int Algorithm, int FeedbackShift,
     int FeedbackPrevious, int FeedbackCurrent, int Memory, uint Frequency, int KeyCode,
     uint BlockFrequency, int PhaseSensitivity, int AmplitudeShift, uint Amplitude,
     uint EnvelopeCounter, int EnvelopeDivider, IReadOnlyList<FmOperatorVoiceState> Operators);

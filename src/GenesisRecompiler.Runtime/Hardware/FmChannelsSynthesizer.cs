@@ -24,6 +24,7 @@ public sealed class FmChannelsSynthesizer
     private readonly bool[] panLeft;
     private readonly bool[] panRight;
     private readonly int[] samples = new int[6];
+    private readonly Action<long, int>[] channelOutputs;
     private ushort address;
     private readonly FmTimers? timers;
     private bool dacEnabled;
@@ -46,6 +47,7 @@ public sealed class FmChannelsSynthesizer
         }
         voices = initial.Select(value => new FmVoiceSynthesizer(value, nextSampleClock,
             initialAddress, initialFrequencyLatch)).ToArray();
+        channelOutputs = CreateChannelOutputs();
         panLeft = initialPanLeft.ToArray();
         panRight = initialPanRight.ToArray();
         NextSampleClock = nextSampleClock;
@@ -63,6 +65,7 @@ public sealed class FmChannelsSynthesizer
             throw new ArgumentException("Six FM voice and pan checkpoints are required.", nameof(checkpoint));
         }
         voices = checkpoint.Voices.Select(value => new FmVoiceSynthesizer(value)).ToArray();
+        channelOutputs = CreateChannelOutputs();
         panLeft = checkpoint.PanLeft.ToArray();
         panRight = checkpoint.PanRight.ToArray();
         NextSampleClock = checkpoint.Voices[0].NextSampleClock;
@@ -77,6 +80,13 @@ public sealed class FmChannelsSynthesizer
     public FmChannelsCheckpoint CaptureState() => new(voices.Select(voice => voice.CaptureState()).ToArray(),
         panLeft.ToArray(), panRight.ToArray(), timers?.CaptureState());
 
+    private Action<long, int>[] CreateChannelOutputs()
+    {
+        return Enumerable.Range(0, samples.Length)
+            .Select(channel => new Action<long, int>((_, value) => samples[channel] = value))
+            .ToArray();
+    }
+
     public void AdvanceTo(long masterClock, Action<long, FmChannelsSample> output)
     {
         while (NextSampleClock < masterClock)
@@ -85,7 +95,7 @@ public sealed class FmChannelsSynthesizer
             var right = 0;
             for (var channel = 0; channel < 6; channel++)
             {
-                voices[channel].AdvanceTo(NextSampleClock + 1, (_, value) => samples[channel] = value);
+                voices[channel].AdvanceTo(NextSampleClock + 1, channelOutputs[channel]);
                 if (channel == 5 && dacEnabled)
                 {
                     samples[channel] = dacOutput;
