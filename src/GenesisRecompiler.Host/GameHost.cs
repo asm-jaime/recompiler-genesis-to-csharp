@@ -42,8 +42,8 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
             {title}
               [--original] [ROM_FILE]                      play in a window; ROM_FILE defaults to {DefaultRom}
               --script SCRIPT_FILE OUTPUT_FOLDER [ROM_FILE] run windowless and write PNG shots and stereo sound.wav
-              --extract SCRIPT_FILE RESOURCES_FOLDER [ROM_FILE] export indexed PNGs, palettes and mono WAV files
-            in the window F12 saves graphics and sounds used so far into {ResourcesFolder}/ next to ROM_FILE
+              --extract SCRIPT_FILE RESOURCES_FOLDER [ROM_FILE] export indexed PNGs, palettes, mono WAV files and Z80 assembly
+            in the window F12 saves graphics, sounds and Z80 programs used so far into {ResourcesFolder}/ next to ROM_FILE
             play and --script use edited PNGs and WAV files listed in {ResourceIndex} and sounds.txt
             --original uses the game's own graphics and sound
             """);
@@ -100,6 +100,8 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
         LoadResources(console, romPath);
         var resources = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(romPath))!, ResourcesFolder);
         var files = new SoundResourceFiles(resources, romSha1);
+        var programs = new Z80Programs();
+        console.UseZ80Programs(programs);
         var sounds = LoadSounds(files);
         console.EnableSound(block => audio?.Submit(block), sounds);
         var clock = Stopwatch.StartNew();
@@ -115,6 +117,7 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
             {
                 Console.WriteLine(new ResourceExtractor().Write(uploads, resources).Report(resources));
                 Console.WriteLine(files.Write(sounds));
+                Console.WriteLine(new Z80ProgramFiles(resources, romSha1).Write(programs));
             }
 
             console.SetButtons(controls.AdvanceTick().Held, GenesisButtons.None);
@@ -167,10 +170,12 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
         var script = new ButtonScript(File.ReadAllLines(scriptPath));
         var console = new GenesisConsole(rom, createProgram);
         var videoAccesses = console.CountVideoAccesses();
+        var programs = new Z80Programs();
         VideoUploadRecorder? uploads = null;
         ReplacedPatterns? replaced = null;
         if (resourcesFolder is not null)
         {
+            console.UseZ80Programs(programs);
             uploads = console.RecordUploads();
         }
         else
@@ -240,6 +245,7 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
         }
         if (uploads is not null && resourcesFolder is not null && sounds is not null)
         {
+            Console.WriteLine(new Z80ProgramFiles(resourcesFolder, romSha1).Write(programs));
             Console.WriteLine(new ResourceExtractor().Write(uploads, resourcesFolder).Report(resourcesFolder));
             Console.WriteLine(files.Write(sounds));
         }

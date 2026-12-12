@@ -1,4 +1,5 @@
 using FluentAssertions;
+using GenesisRecompiler.Host;
 using GenesisRecompiler.Runtime.Hardware;
 using GenesisRecompiler.Tests.Programs;
 
@@ -26,6 +27,31 @@ public sealed class Z80ProgramTests
         programs.Executed[0].Instructions[2].Should().Be(Z80Access.Psg);
         programs.Executed[1].Instructions.Keys.Should().Equal(0, 4);
         console.Bus.Z80Ram[0x100].Should().Be(0x12);
+    }
+
+    [Test]
+    public void z80_program_files_should_export_only_proven_instructions_and_preserve_edits()
+    {
+        // Arrange
+        var folder = Directory.CreateTempSubdirectory();
+        var programs = new Z80Programs();
+        var files = new Z80ProgramFiles(folder.FullName, "test");
+        var rom = Upload(new VideoPortProgram(), [0x3E, 0x9F, 0x32, 0x11, 0x7F, 0x76, 0xCD]).Build();
+        new ConsoleProgram().RunFrames(rom, 2, target => target.UseZ80Programs(programs));
+
+        // Act
+        files.Write(programs);
+        var path = Path.Combine(folder.FullName, "z80", "program-001.asm.txt");
+        var listing = File.ReadAllText(path);
+        File.WriteAllText(path, "edit");
+        files.Write(programs);
+
+        // Assert
+        listing.Should().Contain("0000  ld a,$9F").And.Contain("0005  halt").And.Contain("0006  db $CD");
+        File.ReadAllText(path).Should().Be("edit");
+        File.ReadAllLines(Path.Combine(folder.FullName, "z80", "programs.txt")).Should().ContainSingle()
+            .Which.Should().Contain(programs.Executed.Single().Identity);
+        folder.Delete(true);
     }
 
     private VideoPortProgram Upload(VideoPortProgram program, byte[] bytes)
