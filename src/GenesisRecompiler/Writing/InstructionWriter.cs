@@ -136,6 +136,8 @@ public sealed class InstructionWriter(string machine)
             Operation.SubtractAddress => [$"{machine}.SubtractAddress({Size(size)}, {Location(source!, size)}, {destination!.Register});"],
             Operation.AddExtended => [Binary("AddExtended", instruction)],
             Operation.SubtractExtended => [Binary("SubtractExtended", instruction)],
+            Operation.AddDecimal or Operation.SubtractDecimal =>
+                [$"{machine}.{instruction.Operation}({Location(source!, size)}, {Location(destination!, size)});"],
             Operation.Compare or Operation.CompareImmediate or Operation.CompareMemory => [Binary("Compare", instruction)],
             Operation.CompareAddress => [$"{machine}.CompareAddress({Size(size)}, {Location(source!, size)}, {destination!.Register});"],
             Operation.And or Operation.AndImmediate => [Binary("And", instruction)],

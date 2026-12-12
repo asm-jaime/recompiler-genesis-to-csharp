@@ -371,6 +371,48 @@ public sealed class RecompiledMachine
         Write(destination, size, Calculate(value, Read(destination, size), size, true, true, false));
     }
 
+    public void AddDecimal(RecompiledLocation source, RecompiledLocation destination)
+    {
+        var addend = (int)Read(source, RecompiledSize.Byte);
+        var original = (int)Read(destination, RecompiledSize.Byte);
+        var extend = (Status & ExtendFlag) >> 4;
+        var binary = original + addend + extend;
+        var result = binary;
+        if ((original & 15) + (addend & 15) + extend > 9)
+        {
+            result += 6;
+        }
+
+        var carry = result >= 0xA0;
+        if (carry)
+        {
+            result += 0x60;
+        }
+
+        WriteDecimal(destination, result, carry, (~binary & result & 0x80) != 0);
+    }
+
+    public void SubtractDecimal(RecompiledLocation source, RecompiledLocation destination)
+    {
+        var subtrahend = (int)Read(source, RecompiledSize.Byte);
+        var original = (int)Read(destination, RecompiledSize.Byte);
+        var extend = (Status & ExtendFlag) >> 4;
+        var binary = original - subtrahend - extend;
+        var result = binary;
+        if ((original & 15) < (subtrahend & 15) + extend)
+        {
+            result -= 6;
+        }
+
+        var borrow = result < 0;
+        if (binary < 0)
+        {
+            result -= 0x60;
+        }
+
+        WriteDecimal(destination, result, borrow, (binary & ~result & 0x80) != 0);
+    }
+
     public void Compare(RecompiledSize size, RecompiledLocation source, RecompiledLocation destination)
     {
         var value = Read(source, size);
@@ -1020,6 +1062,16 @@ public sealed class RecompiledMachine
         }
 
         return (uint)wide & mask;
+    }
+
+    private void WriteDecimal(RecompiledLocation destination, int result, bool carry, bool overflow)
+    {
+        var value = (byte)result;
+        SetFlag(ExtendFlag | CarryFlag, carry);
+        SetFlag(OverflowFlag, overflow);
+        SetFlag(NegativeFlag, (value & 0x80) != 0);
+        SetFlag(ZeroFlag, value == 0 && (Status & ZeroFlag) != 0);
+        Write(destination, RecompiledSize.Byte, value);
     }
 
     private void LogicFlags(uint value, RecompiledSize size)

@@ -31,6 +31,45 @@ public sealed class RoutineWriterTests
     }
 
     [Test]
+    public void decimal_arithmetic_should_preserve_extend_and_cumulative_zero_across_bytes()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x00000200)
+            .Words(0x200, 0x7001, 0x7299, 0x7499, 0x7600, 0x7800, 0x7A01, 0x44FC, 0x0004)
+            .Words(0x210, 0xC300, 0xC503, 0x40C6, 0x8903, 0x8B03, 0x4E75);
+
+        // Act
+        var outcome = new ProgramComparison().Run(rom.Bytes);
+
+        // Assert
+        outcome.Difference.Should().BeNull();
+        outcome.Registers[1].Should().Be(0xFFFFFF00u);
+        outcome.Registers[2].Should().Be(0xFFFFFF00u);
+        outcome.Registers[6].Should().Be(0x2715u);
+        outcome.Registers[4].Should().Be(0x99u);
+        outcome.Registers[5].Should().Be(0u);
+        outcome.Registers[17].Should().Be(0x2700u);
+    }
+
+    [Test]
+    public void sbcd_should_predecrement_a_shared_stack_pointer_twice_in_source_order()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x00000200)
+            .Words(0x200, 0x2F3C, 0x12AA, 0x03BB, 0x588F, 0x8F0F, 0x301F, 0x321F, 0x4E75);
+
+        // Act
+        var outcome = new ProgramComparison().Run(rom.Bytes);
+
+        // Assert
+        outcome.Difference.Should().BeNull();
+        outcome.Registers[0].Should().Be(0x09AAu);
+        outcome.Registers[1].Should().Be(0x03BBu);
+    }
+
+    [Test]
     public void routine_writer_should_write_one_method_per_routine_with_labels_only_where_jumped()
     {
         // Arrange

@@ -39,6 +39,21 @@ public sealed class RecompiledVectorTests
         mismatches.Should().BeEmpty();
     }
 
+    [Test]
+    public void abcd_and_sbcd_should_match_all_decimal_vectors()
+    {
+        // Arrange
+        var vectors = new VectorSamples().Read().Where(vector => Family(vector) is "ABCD" or "SBCD").ToList();
+
+        // Act
+        var mismatches = Check(vectors, requireMatch: true);
+
+        // Assert
+        vectors.Count(vector => Family(vector) == "ABCD").Should().Be(VectorSamples.PerFamily);
+        vectors.Count(vector => Family(vector) == "SBCD").Should().Be(VectorSamples.PerFamily);
+        mismatches.Should().BeEmpty();
+    }
+
     public List<string> Check(IReadOnlyList<InstructionVector> vectors, bool requireMatch = false)
     {
         var decoder = new InstructionDecoder();
