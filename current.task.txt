@@ -105,3 +105,4 @@ PROGRESS
   4. Assemble and apply matching uploads before execution. Respect --original and preserve edits.
   5. Compare register writes, PCM and screenshots with unchanged resources, then test a deliberate edit.
   6. Name proven routines, memory and hardware accesses. Leave uncertain song and instrument meanings open.
+  - Stage 2. All 2048 opcode and prefix combinations in the round-trip test preserve bytes. 118 tests pass.
