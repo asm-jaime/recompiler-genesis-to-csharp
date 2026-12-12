@@ -4,7 +4,7 @@
 # named), builds each project, runs tests.e2e/script.examples.txt windowless with --original and compares the PNG
 # SHA-1s with tests.e2e/baseline/GAME.sha1. --record writes that baseline instead (only for a game that plays the
 # whole script). --resources runs the script a second time with resources loaded: the ROM is copied to
-# OUT_FOLDER/rom-GAME/, its graphics are extracted into OUT_FOLDER/rom-GAME/resources/ once (kept, so they can be
+# OUT_FOLDER/rom-GAME/, its graphics and sounds are extracted into OUT_FOLDER/rom-GAME/resources/ once (kept, so they can be
 # edited and the run repeated) and the shots of that run are compared with the same baseline.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -54,13 +54,18 @@ for game in "${games[@]}"; do
     copy=$out/rom-$game
     mkdir -p "$copy"
     cp "$roms/$game.bin" "$copy/$game.bin"
-    if [[ ! -f $copy/resources/resources.txt ]]; then
-      (cd "$out/$game" && dotnet "$dll" --extract "$here/script.examples.txt" "$copy/resources" "$copy/$game.bin" 2>&1) | grep -E "^resources in" | sed "s/^/$game: extracted /"
+    if [[ ! -f $copy/resources/resources.txt || ! -f $copy/resources/sounds.txt ]]; then
+      (cd "$out/$game" && dotnet "$dll" --extract "$here/script.examples.txt" "$copy/resources" "$copy/$game.bin" 2>&1) | grep -E "^resources in|^sounds in" | sed "s/^/$game: extracted /"
     fi
     shots=$out/shots-resources-$game
     rm -rf "$shots"
     log=$( (cd "$out/$game" && dotnet "$dll" --script "$here/script.examples.txt" "$shots" "$copy/$game.bin" 2>&1) )
-    echo "$log" | grep -E "refused|^resources in|^pixels drawn|stopped at" | sed "s/^/$game: /"
+    echo "$log" | grep -E "refused|^resources in|^pixels drawn|^sounds played|^68000 sound writes|stopped at" | sed "s/^/$game: /"
+    if cmp -s "$out/shots-$game/sound.wav" "$shots/sound.wav"; then
+      echo "$game: sound with resources equal"
+    else
+      echo "$game: SOUND WITH RESOURCES DIFFERS"
+    fi
     if [[ -f $baseline ]] && (cd "$shots" && sha1sum *.png) | diff -q - "$baseline" > /dev/null; then
       echo "$game: shots with resources equal"
     else

@@ -9,9 +9,47 @@ internal sealed class FmResources(SoundResources resources, uint masterClock)
     private readonly SoundResources.Voice dac = new(resources, masterClock);
     private readonly byte[][] instruments = Enumerable.Range(0, 6).Select(_ => new byte[48]).ToArray();
     private readonly byte[] prefix = new byte[16];
+    private readonly long[] clocks = new long[16];
+    private int rendered;
     private readonly long idleClocks = masterClock / 100;
     private int prefixLength;
     private long lastWrite;
+
+    public bool BufferDac(long clock, byte value, FmChannelsSynthesizer synthesizer, Action<long, FmChannelsSample> output)
+    {
+        if (clock - lastWrite >= idleClocks)
+        {
+            Flush(synthesizer, output);
+            synthesizer.AdvanceTo(clock, output);
+            EndDac(clock);
+        }
+
+        lastWrite = clock;
+        if (prefixLength == prefix.Length)
+        {
+            return false;
+        }
+
+        prefix[prefixLength] = value;
+        clocks[prefixLength++] = clock;
+        if (prefixLength == prefix.Length)
+        {
+            var start = clocks[rendered];
+            synthesizer.AdvanceTo(start, output);
+            dac.Start($"dac-{Convert.ToHexString(prefix)}", start);
+            Flush(synthesizer, output);
+        }
+        return true;
+    }
+
+    public void Flush(FmChannelsSynthesizer synthesizer, Action<long, FmChannelsSample> output)
+    {
+        while (rendered < prefixLength)
+        {
+            synthesizer.SetRegister(clocks[rendered], 0x2A, prefix[rendered], output);
+            rendered++;
+        }
+    }
 
     public void SetRegister(long clock, ushort register, byte value, bool dacEnabled, FmVoiceSynthesizer[] channels)
     {
@@ -27,24 +65,6 @@ internal sealed class FmResources(SoundResources resources, uint masterClock)
             }
             return;
         }
-        if (register == 0x2A && dacEnabled)
-        {
-            if (clock - lastWrite >= idleClocks)
-            {
-                EndDac(clock);
-            }
-            lastWrite = clock;
-            if (prefixLength < prefix.Length)
-            {
-                prefix[prefixLength++] = value;
-                if (prefixLength == prefix.Length)
-                {
-                    dac.Start($"dac-{Convert.ToHexString(prefix)}", clock);
-                }
-            }
-            return;
-        }
-
         if (register == 0x28 && (value & 3) != 3)
         {
             var channel = (value & 3) + 3 * ((value >> 2) & 1);
@@ -62,7 +82,12 @@ internal sealed class FmResources(SoundResources resources, uint masterClock)
         if ((register & 255) is >= 0x30 and <= 0xB3 && (register & 3) != 3)
         {
             var channel = (register & 3) + 3 * (register >> 8);
-            instruments[channel][(register & 255) >> 2] = value;
+            var parameter = (register & 255) >> 2;
+            if (instruments[channel][parameter] != value || (register & 0xFC) == 0xA0)
+            {
+                voices[channel].Start(null, clock);
+            }
+            instruments[channel][parameter] = value;
         }
     }
 
@@ -81,6 +106,7 @@ internal sealed class FmResources(SoundResources resources, uint masterClock)
 
     private void EndDac(long clock)
     {
+        rendered = 0;
         prefixLength = 0;
         dac.Start(null, clock);
     }

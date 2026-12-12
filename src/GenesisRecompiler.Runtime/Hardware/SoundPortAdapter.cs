@@ -2,6 +2,7 @@ namespace GenesisRecompiler.Runtime.Hardware;
 
 public sealed class SoundPortAdapter
 {
+    private readonly byte[] timerRegisters = new byte[3];
     private ushort selectedRegister;
     private int timerA;
     private int timerB;
@@ -13,8 +14,6 @@ public sealed class SoundPortAdapter
     internal GenesisAudio? Audio { get; set; }
 
     public void WritePsg(byte value) => Audio?.WritePsg(value);
-
-    private readonly byte[] timerRegisters = new byte[3];
 
     public void WriteFm(int port, byte value, long masterCycles)
     {

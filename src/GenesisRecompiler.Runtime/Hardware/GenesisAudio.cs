@@ -10,9 +10,7 @@ public sealed class GenesisAudio
     private const ulong PowerOnResamplerOffset = 2642544548UL | (430UL << 32);
     private const uint PowerOnAmplitude = 126;
     private readonly Action<short[]> output;
-    public GenesisAudioRenderer Renderer { get; }
     private GenesisConsole? console;
-    public SoundScene Scene => Renderer.Scene;
     private long lastClock;
 
     public GenesisAudio(Action<short[]> output, uint masterClock, SoundResources? resources = null)
@@ -23,6 +21,8 @@ public sealed class GenesisAudio
             CreatePipeline(), Deliver, resources);
     }
 
+    public GenesisAudioRenderer Renderer { get; }
+    public SoundScene Scene => Renderer.Scene;
     public string? Failure { get; private set; }
     public int MaskedWrites { get; private set; }
     public long Samples { get; private set; }

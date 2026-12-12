@@ -5,7 +5,8 @@ public sealed record SoundRecording(string Name, int SampleRate, short[] Samples
 
 public sealed class SoundResources
 {
-    private const int MaximumSamples = 32 * 1024 * 1024;
+    private const int MaximumSamples = 32 * 1024 * 1024 - 22;
+    private const int MinimumSamples = 64;
     private const int MaximumSounds = 4096;
     private readonly Dictionary<string, SoundClip> replacements = [];
     private readonly Dictionary<string, Recording> recordings = [];
@@ -23,7 +24,7 @@ public sealed class SoundResources
     {
         foreach (var (name, recording) in recordings)
         {
-            if (recording.Samples.Count >= 64 && recording.Samples.Any(sample => sample != 0))
+            if (recording.Audible)
             {
                 yield return new SoundRecording(name, recording.Rate, recording.Samples.ToArray(), recording.Starts);
             }
@@ -35,6 +36,8 @@ public sealed class SoundResources
         public int Rate => rate;
         public List<short> Samples { get; } = [];
         public int Starts { get; set; }
+        public bool HasSignal { get; set; }
+        public bool Audible => HasSignal && Samples.Count >= MinimumSamples;
     }
 
     internal sealed class Voice(SoundResources resources, uint masterClock)
@@ -78,6 +81,15 @@ public sealed class SoundResources
                 resources.recordings.Add(name, recording);
             }
             recording.Starts++;
+            if (recording.Audible)
+            {
+                recording = null;
+                return;
+            }
+
+            resources.recordedSamples -= recording.Samples.Count;
+            recording.Samples.Clear();
+            recording.HasSignal = false;
         }
 
         public int Sample(long clock, int original)
@@ -87,7 +99,7 @@ public sealed class SoundResources
                 return original;
             }
 
-            if (recording is not null && position == recording.Samples.Count)
+            if (recording is not null)
             {
                 if (resources.recordedSamples >= MaximumSamples)
                 {
@@ -96,6 +108,7 @@ public sealed class SoundResources
                 }
                 else
                 {
+                    recording.HasSignal |= original != 0;
                     recording.Samples.Add((short)(Math.Clamp(original, -8192, 8191) * 4));
                     resources.recordedSamples++;
                 }

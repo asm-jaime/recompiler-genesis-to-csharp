@@ -63,18 +63,28 @@ public sealed class GenesisAudioRenderer
     public void SetFmRegister(long clock, ushort register, byte value)
     {
         FinishThrough(clock);
+        if (Scene.Fm.Resources is { } resources)
+        {
+            if (register == 0x2A && Scene.Fm.DacEnabled && resources.BufferDac(clock, value, Scene.Fm, AddFmSample))
+            {
+                return;
+            }
+            resources.Flush(Scene.Fm, AddFmSample);
+        }
         Scene.Fm.SetRegister(clock, register, value, AddFmSample);
     }
 
     public void WriteFm(long clock, int port, byte value)
     {
         FinishThrough(clock);
+        Scene.Fm.Resources?.Flush(Scene.Fm, AddFmSample);
         Scene.Fm.Write(clock, port, value, AddFmSample);
     }
 
     public byte ReadFmStatus(long clock, int port)
     {
         FinishThrough(clock);
+        Scene.Fm.Resources?.Flush(Scene.Fm, AddFmSample);
         return Scene.Fm.ReadStatus(clock, port, AddFmSample);
     }
 
@@ -102,6 +112,7 @@ public sealed class GenesisAudioRenderer
         var end = FrameStart + 896040;
         Scene.Psg.AdvanceTo(end, ReceivePsgDelta);
         tones?.Finish(end);
+        Scene.Fm.Resources?.Flush(Scene.Fm, AddFmSample);
         Scene.Fm.AdvanceTo(end, AddFmSample);
         var samples = resampler.EndFrame(896040);
         for (var index = 0; index < samples.Length; index += 2)

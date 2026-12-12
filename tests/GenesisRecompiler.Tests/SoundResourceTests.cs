@@ -122,17 +122,139 @@ public sealed class SoundResourceTests
         folder.Delete(true);
     }
 
-    private short[] RenderDac(SoundResources sounds)
+    [Test]
+    public void dac_resources_should_replace_the_attack_and_leave_concurrent_psg_audio_intact()
+    {
+        // Arrange
+        var sounds = new SoundResources();
+        var original = RenderDac(sounds, withTone: true);
+        var clip = sounds.Recordings().Single(recording => recording.Name.StartsWith("dac-"));
+        var mute = new SoundResources();
+        mute.Replace(clip.Name, new SoundClip(22050, [0]));
+
+        // Act
+        var edited = RenderDac(mute, withTone: true);
+        var silent = RenderDac(new SoundResources(), true, true);
+
+        // Assert
+        clip.Samples[0].Should().Be(-16384);
+        edited.Should().NotEqual(original);
+        edited.Should().Equal(silent);
+    }
+
+    [Test]
+    public void fm_resources_should_stop_replacing_a_voice_when_its_pitch_changes()
+    {
+        // Arrange
+        var sounds = new SoundResources();
+        RenderNote(sounds);
+        var clip = sounds.Recordings().Single();
+        var edited = new SoundResources();
+        edited.Replace(clip.Name, new SoundClip(44100, [0]));
+
+        // Act
+        var original = RenderNote(new SoundResources());
+        var muted = RenderNote(edited);
+
+        // Assert
+        clip.Name.Should().StartWith("fm1-");
+        clip.Samples.Length.Should().Be(400);
+        edited.Replacements.Should().Be(1);
+        muted.Should().NotEqual(original);
+        muted.Skip(1000).Distinct().Count().Should().BeGreaterThan(20);
+    }
+
+    [Test]
+    public void sound_resources_should_keep_one_intact_tone_when_a_repeat_lasts_longer()
+    {
+        // Arrange
+        var sounds = new SoundResources();
+        var audio = new GenesisAudio(_ => { }, 53693175, sounds);
+        var renderer = audio.Renderer;
+        renderer.WritePsg(0, 0x8D);
+        renderer.WritePsg(0, 0x05);
+        renderer.WritePsg(0, 0x92);
+        renderer.WritePsg(100800, 0x9F);
+        var first = sounds.Recordings().Single();
+
+        // Act
+        renderer.WritePsg(201600, 0x92);
+        renderer.WritePsg(504000, 0x9F);
+        var repeated = sounds.Recordings().Single();
+
+        // Assert
+        repeated.Starts.Should().Be(2);
+        repeated.Samples.Should().Equal(first.Samples);
+    }
+
+    [Test]
+    public void dac_resources_should_keep_original_timing_across_frames_and_short_bursts()
+    {
+        // Arrange
+        var samples = new List<short>();
+        var original = new List<short>();
+        var sounds = new SoundResources();
+        var audio = new GenesisAudio(samples.AddRange, 53203424, sounds);
+        var reference = new GenesisAudio(original.AddRange, 53203424);
+
+        // Act
+        foreach (var renderer in new[] { audio.Renderer, reference.Renderer })
+        {
+            renderer.SetFmRegister(0, 0x2B, 128);
+            renderer.SetFmRegister(10000, 0x2A, 0);
+            renderer.SetFmRegister(12000, 0x2A, 255);
+            for (var index = 0; index < 50; index++)
+            {
+                renderer.SetFmRegister(880000 + index * 3000, 0x2A, (byte)index);
+            }
+            renderer.SetFmRegister(1100000, 0x2B, 0);
+            renderer.FinishFrame();
+        }
+
+        // Assert
+        samples.Should().Equal(original);
+        sounds.Recordings().Should().ContainSingle();
+    }
+
+    private short[] RenderNote(SoundResources sounds)
+    {
+        var samples = new List<short>();
+        var audio = new GenesisAudio(samples.AddRange, 53693175, sounds);
+        var renderer = audio.Renderer;
+        renderer.SetFmRegister(0, 0x30, 1);
+        renderer.SetFmRegister(0, 0x50, 31);
+        renderer.SetFmRegister(0, 0xB0, 7);
+        renderer.SetFmRegister(0, 0xA4, 0x22);
+        renderer.SetFmRegister(0, 0xA0, 0x69);
+        renderer.SetFmRegister(0, 0x28, 0x10);
+        renderer.SetFmRegister(403200, 0xA0, 0x96);
+        renderer.SetFmRegister(806400, 0x28, 0);
+        renderer.FinishFrame();
+        return samples.ToArray();
+    }
+
+    private short[] RenderDac(SoundResources sounds, bool silence = false, bool withTone = false)
     {
         var samples = new List<short>();
         var audio = new GenesisAudio(samples.AddRange, 53693175, sounds);
         for (var pass = 0; pass < 2; pass++)
         {
             var start = pass * 896040L;
+            if (withTone)
+            {
+                audio.Renderer.WritePsg(start, 0x8D);
+                audio.Renderer.WritePsg(start, 0x05);
+                audio.Renderer.WritePsg(start, 0x92);
+            }
             audio.Renderer.SetFmRegister(start, 0x2B, 128);
             for (var index = 0; index < 150; index++)
             {
-                audio.Renderer.SetFmRegister(start + index * 4032, 0x2A, (byte)(64 + index % 128));
+                var value = silence switch
+                {
+                    true => 128,
+                    false => 64 + index % 128
+                };
+                audio.Renderer.SetFmRegister(start + index * 4032, 0x2A, (byte)value);
             }
             audio.Renderer.SetFmRegister(start + 604800, 0x2B, 0);
             audio.FinishFrame(start + 896040);

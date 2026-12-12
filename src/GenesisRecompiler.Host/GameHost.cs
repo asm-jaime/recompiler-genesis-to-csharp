@@ -180,14 +180,17 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
 
         var folder = resourcesFolder ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(romPath))!, ResourcesFolder);
         var files = new SoundResourceFiles(folder, romSha1);
-        var sounds = new SoundResources();
-        ScriptAudio? mix = null;
-        if (resourcesFolder is null)
+        var sounds = resourcesFolder switch
         {
-            sounds = LoadSounds(files);
-            mix = new ScriptAudio(outputFolder);
-        }
-        using var recording = mix;
+            null when original => null,
+            null => LoadSounds(files),
+            _ => new SoundResources()
+        };
+        using var mix = resourcesFolder switch
+        {
+            null => new ScriptAudio(outputFolder),
+            _ => null
+        };
         console.EnableSound(block => mix?.Submit(block), sounds);
 
         var png = new PngWriter();
@@ -225,7 +228,7 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
         Console.WriteLine(console.Bus.SoundWrites.Report());
         var counts = console.Bus.SoundWrites;
         Console.WriteLine($"68000 sound writes: {counts.Typed} typed, {counts.MainFm + counts.MainPsg - counts.Typed} through memory");
-        Console.WriteLine($"sounds played from edited WAV files: {sounds.Replacements}");
+        Console.WriteLine($"sounds played from edited WAV files: {sounds?.Replacements ?? 0}");
         if (console.Audio?.Failure is { } failure)
         {
             Console.Error.WriteLine($"audio stopped: {failure}");
@@ -235,7 +238,7 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
         {
             Console.WriteLine($"pixels drawn from edited graphics: {replaced.ReplacedPixels}");
         }
-        if (uploads is not null && resourcesFolder is not null)
+        if (uploads is not null && resourcesFolder is not null && sounds is not null)
         {
             Console.WriteLine(new ResourceExtractor().Write(uploads, resourcesFolder).Report(resourcesFolder));
             Console.WriteLine(files.Write(sounds));
