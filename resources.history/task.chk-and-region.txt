@@ -1,0 +1,20 @@
+TASK  Compare regions and recompile CHK
+STATUS  Done 2026-12-13. Roadmap step 4.
+
+  Verify the independent comparator selects the cartridge region and frame length using synthetic
+  ROMs. Run local comparisons one ROM at a time. Keep commercial input and results outside the repository.
+  Implement CHK.W including signed bounds, flags, vector 6, odd operand faults and return through RTE.
+  Require all 20 CHK samples to match, check the full local CHK corpus and run the whole unit suite.
+
+PROGRESS
+  Baseline at 38a4cac has 1,937 vector matches. The independent comparator now reads the region
+  instead of always using overseas NTSC. All 142 tests passed.
+  CHK matches all 20 samples and all 2,500 local SingleStepTests cases with refusals counted as
+  failures. Three hand-assembled programs verify inclusive bounds, sign and return PC, and an odd
+  postincrement read. All 146 tests passed.
+  Full suite outcomes across 2,540 samples
+    1,957 matches
+      411 address error refusals
+       60 unsupported privileged operations
+      112 cases without generated code, including line A, line F, RESET, STOP and odd targets
+        0 mismatches
