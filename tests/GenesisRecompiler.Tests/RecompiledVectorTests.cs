@@ -97,6 +97,20 @@ public sealed class RecompiledVectorTests
         mismatches.Should().BeEmpty();
     }
 
+    [Test]
+    public void chk_should_match_all_bounds_check_vectors()
+    {
+        // Arrange
+        var vectors = new VectorSamples().Read().Where(vector => Family(vector) == "CHK").ToList();
+
+        // Act
+        var mismatches = Check(vectors, requireMatch: true);
+
+        // Assert
+        vectors.Should().HaveCount(VectorSamples.PerFamily);
+        mismatches.Should().BeEmpty();
+    }
+
     public List<string> Check(IReadOnlyList<InstructionVector> vectors, bool requireMatch = false)
     {
         var decoder = new InstructionDecoder();

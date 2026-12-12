@@ -50,7 +50,7 @@ public sealed class RoutineWriter
     {
         return instruction.Operation is Operation.Branch or Operation.DecrementAndBranch or Operation.BranchToSubroutine
             or Operation.JumpToSubroutine or Operation.Jump or Operation.Return or Operation.ReturnAndRestore or Operation.ReturnFromException
-            or Operation.Trap or Operation.TrapOnOverflow;
+            or Operation.Trap or Operation.TrapOnOverflow or Operation.Check;
     }
 
     private void WriteRun(StringBuilder source)

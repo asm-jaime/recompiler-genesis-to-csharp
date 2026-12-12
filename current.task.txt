@@ -8,4 +8,7 @@ STATUS  In progress. Roadmap step 4.
 
 PROGRESS
   Baseline at 38a4cac has 1,937 vector matches. The independent comparator now reads the region
-  instead of always using overseas NTSC. All 142 tests passed. Next, implement and verify CHK.
+  instead of always using overseas NTSC. All 142 tests passed.
+  CHK matches all 20 samples and all 2,500 local SingleStepTests cases with refusals counted as
+  failures. Three hand-assembled programs verify inclusive bounds, sign and return PC, and an odd
+  postincrement read. All 146 tests passed. Next, confirm local playback after the change.

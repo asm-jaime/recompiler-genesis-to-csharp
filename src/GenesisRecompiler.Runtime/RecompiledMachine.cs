@@ -120,6 +120,28 @@ public sealed class RecompiledMachine
         return ExceptionHandler(vector);
     }
 
+    public uint ReadAddressError(uint target, ushort opcode, uint returnAddress, bool programSpace)
+    {
+        pendingTrace = false;
+        const uint readFlag = 0x10;
+        var functionCode = 1u;
+        if (programSpace)
+        {
+            functionCode = 2;
+        }
+
+        if ((Status & SupervisorFlag) != 0)
+        {
+            functionCode |= 4;
+        }
+
+        PushExceptionFrame(returnAddress);
+        PushWord(opcode);
+        PushLong(target);
+        PushWord((uint)(opcode & 0xFFE0) | readFlag | functionCode);
+        return ExceptionHandler(3);
+    }
+
     public void ReturnFromException()
     {
         if ((Status & SupervisorFlag) == 0)
@@ -134,7 +156,7 @@ public sealed class RecompiledMachine
         SetStatus((ushort)status);
         if ((target & 1) != 0)
         {
-            ReturnedTo = InstructionFetchError(target, ReturnFromExceptionOpcode);
+            ReturnedTo = ReadAddressError(target, ReturnFromExceptionOpcode, ProgramCounter + 2, true);
             return;
         }
 
@@ -437,6 +459,20 @@ public sealed class RecompiledMachine
     public void NegateDecimal(RecompiledLocation destination)
     {
         SubtractDecimal(0, (int)Read(destination, RecompiledSize.Byte), destination);
+    }
+
+    public bool OutsideBounds(RecompiledLocation bound, int register)
+    {
+        var maximum = (short)Read(bound, RecompiledSize.Word);
+        var value = (short)DataRegisters[register];
+        Status &= 0xFFF0;
+        if (value < 0)
+        {
+            Status |= NegativeFlag;
+            return true;
+        }
+
+        return value > maximum;
     }
 
     public void Compare(RecompiledSize size, RecompiledLocation source, RecompiledLocation destination)
@@ -967,22 +1003,6 @@ public sealed class RecompiledMachine
     private uint ExceptionHandler(int vector)
     {
         return InstructionAddress(ReadMemory((uint)vector * 4, RecompiledSize.Long));
-    }
-
-    private uint InstructionFetchError(uint target, ushort opcode)
-    {
-        pendingTrace = false;
-        var specialStatus = (uint)(opcode & 0xFFE0) | 0x12u;
-        if ((Status & SupervisorFlag) != 0)
-        {
-            specialStatus |= 4;
-        }
-
-        PushExceptionFrame(ProgramCounter + 2);
-        PushWord(opcode);
-        PushLong(target);
-        PushWord(specialStatus);
-        return ExceptionHandler(3);
     }
 
     private void SetStatus(ushort value)

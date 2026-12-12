@@ -96,6 +96,12 @@ public sealed class InstructionWriter(string machine)
             case Operation.ReturnFromException:
                 statements.AddRange(transfer.Return($"{machine}.ReturnFromException();"));
                 return statements;
+            case Operation.Check:
+                statements.Add("{");
+                statements.AddRange(CheckBounds(instruction, transfer).Select(Indent));
+                statements.Add("}");
+                statements.AddRange(transfer.FallThrough(instruction.Next));
+                return statements;
             case Operation.Trap:
                 statements.AddRange(transfer.HandleException($"{machine}.EnterException({32 + instruction.Data}, 0x{instruction.Next:X})", instruction.Next));
                 statements.AddRange(transfer.FallThrough(instruction.Next));
@@ -193,6 +199,35 @@ public sealed class InstructionWriter(string machine)
             Operation.MoveFromUserStack => [$"{machine}.MoveFromUserStack({destination!.Register});"],
             _ => throw new RecompilerGap(instruction, "the runtime has no operation for it")
         };
+    }
+
+    private IEnumerable<string> CheckBounds(Instruction instruction, IControlTransfer transfer)
+    {
+        var source = instruction.Source!;
+        var statements = new List<string> { $"var bound = {Location(source, OperandSize.Word)};" };
+        var condition = $"if ({machine}.OutsideBounds(bound, {instruction.Destination!.Register}))";
+        if (source.IsMemory)
+        {
+            var faultReturn = source.Mode switch
+            {
+                AddressingMode.PreDecrement => instruction.Address + 4,
+                AddressingMode.AbsoluteShort or AddressingMode.AbsoluteLong => instruction.Next,
+                _ => instruction.Address + 2
+            };
+            var programSpace = source.Mode is AddressingMode.ProgramDisplacement or AddressingMode.ProgramIndexed;
+            var handler = $"{machine}.ReadAddressError(bound.Address, 0x{instruction.Data:X4}, 0x{faultReturn:X}, {Boolean(programSpace)})";
+            statements.Add("if ((bound.Address & 1) != 0)");
+            statements.Add("{");
+            statements.AddRange(transfer.HandleException(handler, instruction.Next).Select(Indent));
+            statements.Add("}");
+            condition = $"else {condition}";
+        }
+
+        statements.Add(condition);
+        statements.Add("{");
+        statements.AddRange(transfer.HandleException($"{machine}.EnterException(6, 0x{instruction.Next:X})", instruction.Next).Select(Indent));
+        statements.Add("}");
+        return statements;
     }
 
     private string? PortName(uint address) => address switch

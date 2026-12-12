@@ -225,7 +225,7 @@ public sealed class InstructionDecoder
         if ((opcode & 0xF1C0) == 0x4180)
         {
             return Make(reader, Operation.Check, OperandSize.Word, Effective(reader, mode, register, OperandSize.Word, DataModes),
-                Register(AddressingMode.DataRegister, opcode >> 9));
+                Register(AddressingMode.DataRegister, opcode >> 9)) with { Data = opcode };
         }
 
         if ((opcode & 0xFB80) == 0x4880)

@@ -6,6 +6,71 @@ namespace GenesisRecompiler.Tests;
 public sealed class ExceptionTests
 {
     [Test]
+    public void chk_should_accept_zero_and_the_upper_bound_using_only_the_low_word()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x200)
+            .Long(0x18, 0x240)
+            .Words(0x200, 0x203C, 0xFFFF, 0x0005, 0x7200, 0x44FC, 0x001F)
+            .Words(0x20C, 0x4380, 0x40C2, 0x41BC, 0x0005, 0x40C3, 0x4E75)
+            .Words(0x240, 0x5284, 0x4E73);
+
+        // Act
+        var outcome = new ProgramComparison().Run(rom.Bytes);
+
+        // Assert
+        outcome.Difference.Should().BeNull();
+        outcome.Registers[0].Should().Be(0xFFFF0005u);
+        outcome.Registers[2].Should().Be(0x2710u);
+        outcome.Registers[3].Should().Be(0x2710u);
+        outcome.Registers[4].Should().Be(0u);
+    }
+
+    [Test]
+    public void chk_should_stack_the_sign_and_next_pc_and_resume_after_the_handler()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x200)
+            .Long(0x18, 0x240)
+            .Words(0x200, 0x70FF, 0x41BC, 0x0005, 0x40C1, 0x7006, 0x41BC, 0x0005, 0x40C2, 0x4E75)
+            .Words(0x240, 0x5283, 0x282F, 0x0002, 0x4E73);
+
+        // Act
+        var outcome = new ProgramComparison().Run(rom.Bytes);
+
+        // Assert
+        outcome.Difference.Should().BeNull();
+        outcome.Registers[1].Should().Be(0x2708u);
+        outcome.Registers[2].Should().Be(0x2700u);
+        outcome.Registers[3].Should().Be(2u);
+        outcome.Registers[4].Should().Be(0x20Eu);
+    }
+
+    [Test]
+    public void chk_should_increment_an_odd_operand_once_and_enter_the_address_error_handler()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x04, 0x200)
+            .Long(0x0C, 0x240)
+            .Words(0x200, 0x207C, 0x00FF, 0x0001, 0x4198, 0x4E75)
+            .Words(0x240, 0x301F, 0x221F, 0x341F, 0x262F, 0x0002, 0x4E73);
+
+        // Act
+        var outcome = new ProgramComparison().Run(rom.Bytes);
+
+        // Assert
+        outcome.Difference.Should().BeNull();
+        outcome.Registers[0].Should().Be(0x4195u);
+        outcome.Registers[1].Should().Be(0xFF0001u);
+        outcome.Registers[2].Should().Be(0x4198u);
+        outcome.Registers[3].Should().Be(0x208u);
+        outcome.Registers[8].Should().Be(0xFF0003u);
+    }
+
+    [Test]
     public void trace_should_follow_an_instruction_that_clears_the_trace_flag()
     {
         // Arrange
