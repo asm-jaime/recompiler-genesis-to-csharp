@@ -1,29 +1,22 @@
 CURRENT TASK: sound without the chips: the generated game makes sound through typed sound calls, a sound scene, a
   C# synthesizer and SDL, and can play recorded WAV files from resources/ in place of a sound request
-STATUS: planned 2026-12-12, to start in the next thread. The user asked: "is it possible to make resources mp3/wav and
-  that will use SDL instead of that chip?" and "write what you think how we solve it to current task".
+STATUS: in progress. Generated projects support editable channel WAVs. Driver-level requests remain open.
 
-Facts measured before planning (windowless script runs, scratch copies with counters, 2026-12-12)
-  - Who writes the sound chips: all YM2612 and PSG writes come from the 68000, so from recompiled C#; the Z80 wrote
-    none in these runs.
-      tank-battle, 1011 frames: 842 YM writes (all from the 68000), 332 PSG writes (all from the 68000)
-      Earthworm Jim (local only), 2171 frames: 673120 YM writes (all from the 68000, about 310 a frame), 48 PSG
-    So the sound driver of these games is 68000 code that is already C#. There is no Z80 driver to recompile for
-    them; the "chip" left is the synthesizer (GenesisYm2612, GenesisPsg) and the port protocol in front of it.
+Facts measured before planning
+  - Earlier scratch counters misattributed some Z80 writes to the 68000. Use --script's accepted write counts.
+  - tank-battle, 1011 frames, 842 FM and 332 PSG writes from the 68000.
   - Local commercial ROMs (resources.games.genesis/, git-ignored; one clean dump per game from the user's set),
     measured with --script's sound counts (2729 frames, one game at a time):
       Cool Spot: FM 637314 writes all from the Z80, DAC samples 152463 from the Z80, PSG 678 from the Z80
       Aero the Acro-Bat: FM 583120 all from the Z80, DAC samples 132257 from the Z80, PSG 8 from the Z80
       Disney's Aladdin, Kid Chameleon: FM and DAC all from the Z80 as well
-    So two kinds of game: the sound driver is 68000 code (examples, Earthworm Jim: already C#) or a Z80 program
+    The sound driver can be 68000 code (already recompiled to C#) or a Z80 program
     (most of the commercial ones measured). For the second kind the chip goes only if the Z80 driver is recompiled
     to C# too (it then writes typed FM calls like the 68000 drivers) or its output is recorded per request.
     Whether every game can lose the chip is not known; each game is measured first.
   - A batch of 40 games ran 6 builds at once and ran the machine out of memory (Dynamite Headdy's recompiled C# was
     983 MB). Rule from now: one game at a time, the generated source size checked first (over 30 MB not built),
     builds with DOTNET_GCHeapHardLimit=0x200000000, -nodeReuse:false, -p:UseSharedCompilation=false.
-  - Earthworm Jim's 68000 reaches the YM through computed addresses (no 0xA04000 literal in its C#); the example
-    games use literals (42 YM sites each).
   - Unknown yet: whether a sound request always produces the same register stream (fixed songs) or reacts to the
     game (tempo, fades, layers). Stage 3 measures it; nothing below assumes either.
 
@@ -46,9 +39,8 @@ What replaces the chips (same shape as the video task, resources.history/task.cs
     the synthesizer to resources/sounds/NAME.wav with a sounds.txt (number, channels, loop start and end found by a
     repeated register stream), and play the WAV through SDL when the game makes that request. A request without a
     WAV, or one whose register stream differs from the recording (a reactive song), keeps the synthesizer.
-  - WAV only: SDL loads it itself. MP3 or OGG would need SDL_mixer or a decoder; a later choice.
-  - Not in this task: the Z80 driver of games that have one (none of ours writes the chips from the Z80), and true
-    colour graphics.
+  - WAV only. The host reads PCM16. SDL plays the final mix.
+  - Z80 driver translation and true colour graphics are separate work.
 
 Proof (unchanged rule: equal, proven by tests)
   - Typed calls and the sound scene: recompiled code and the reference interpreter stay equal every frame, the sound
@@ -84,12 +76,23 @@ Open questions for the user
     user says so.
 
 PROGRESS
-  - Planned. ../earthworm-jim-as-csharp was regenerated without the VDP on the user's request (old sources in
-    ../earthworm-jim-backup-before-no-vdp); the user played it: "seems ok", feels slower (see the PAL question).
-  - Open choice for the next thread (asked, not answered): start with Cool Spot or Aero the Acro-Bat (both Z80
-    drivers, both build and run; projects in /tmp/claude-1000/games, regenerate if gone), by recompiling the Z80
-    driver to C# or by recording its output per request; the plan's stages above cover the 68000-driver kind
-    (Earthworm Jim, examples) and need a Z80 branch once the user picks.
-  - Then: read the sound write paths (src/GenesisRecompiler.Runtime/Hardware/GenesisBus.cs, the
-    68000 writes near 0xA04000 and 0xC00011, the Z80 writes near IZ80Bus.WriteMemory; GenesisYm2612, GenesisPsg)
-    and start stage 1 with instruction_writer_should_name_the_sound_ports_and_lower_fm_and_psg_writes.
+  - Typed writes, sound scene and project writer checks pass. Computed ports and Z80 accesses share the adapter
+    with typed writes. The Z80 still runs. FM sample generation allocates zero bytes in the steady six-voice
+    test. A hand-assembled program checks the original two-frame PCM hash.
+  - --extract and F12 record channel sounds. Play and --script load edits independently of graphics.
+    See resources.howto/howto.change-wav-resource.txt for matching, file format and limits. No general driver
+    command IDs, song loops or independent voices within a software-mixed DAC burst inferred.
+  - dotnet test --project tests/GenesisRecompiler.Tests passes 116 tests. compare-examples.sh found equality
+    with the interpreter for all six games over 1011 frames each. Independent emulator timing differences remain.
+    run-examples.sh with --resources found equal shots and equal PCM with untouched resources.
+    Observed 68000 writes (typed / through memory) and WAV files in the example script
+      battle-4tris    912 / 824    3
+      breakout        949 / 824    2
+      pong            788 / 824    3
+      snake           428 / 830    4
+      space-shooter  1301 / 824    8
+      tank-battle     350 / 824    3
+  - Next work for stages 3 and 5 is to identify a driver's accepted play and stop commands and state, prove
+    which channels each request owns, and translate that controller. Check interruptions, changing streams
+    and timing before removing more of the live path. Start with the accepted writes in GenesisBus and run
+    dotnet test --project tests/GenesisRecompiler.Tests --filter FullyQualifiedName~Sound.

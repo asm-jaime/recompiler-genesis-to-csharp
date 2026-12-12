@@ -1,0 +1,58 @@
+HOW TO CHANGE A WAV RESOURCE
+----------------------------
+
+1. Get the files
+
+   Run the generated project with your ROM. Press F12 after the sound plays. The game saves graphics and
+   sounds next to the ROM. To record a button script instead, run this from the generated project with rom.bin
+   and your script in the same folder.
+
+       dotnet run -c Release -- --extract script.txt resources
+
+   A script can contain lines such as "wait 300" and "press start 8 120". Play further or change the script
+   and extract again to add more sounds. Existing WAV files are never overwritten. A sound still playing
+   at capture time ends at the last rendered audio block.
+
+2. Choose a sound
+
+   Preview resources/sounds/*.wav. Each file holds one channel before stereo panning, filtering and mixing.
+   The same sound can play many times. Editing one file changes all starts that match its name.
+
+   psgN-PERIOD-AMPLITUDE.wav holds a tone or noise on channel N. A change of register value or amplitude
+   ends the clip. Channel 4 uses the noise control value in place of a tone period.
+
+   fmN-PITCH-KEYS-INSTRUMENT.wav starts at a key command. The name includes the channel, frequency register,
+   operator mask and a hash of the voice settings. A new key command, pitch write or instrument change
+   ends the replacement. Live synthesis continues underneath it and supplies the release.
+
+   dac-PREFIX.wav holds a burst of sampled audio on channel 6. The name identifies 16 accepted data bytes.
+   Constant lead-in blocks are ignored. The burst ends when the driver disables DAC or leaves a 10 ms gap.
+   A prefix that crosses an audio block boundary or another FM command can leave part of the attack live.
+   Two bursts with the same prefix share the edit. Software-mixed sounds in one burst stay together.
+
+   resources/sounds.txt associates each name with the ROM SHA-1, the original file SHA-256, sample rate,
+   sample count and observed starts at extraction. Keep it with the sounds folder. The first audible take
+   of at least 64 samples is kept. Capture is limited to 4096 names and about 64 MiB of samples per run.
+
+3. Replace the sound
+
+   Save a mono, signed 16-bit PCM WAV under the same name. The original sample rate is the closest integer
+   to the renderer's native rate. Other rates such as 44100 or 48000 work too. Match the original level
+   and length as a starting point. Short files leave silence until the channel changes. Longer files stop
+   at that change. The game still controls timing, interruptions and panning. No loop points are inferred.
+
+   Restart the game to load edits. Missing or unchanged files use live synthesis. Delete a WAV to undo an
+   edit and extract again for a fresh copy. Unsupported files are reported and skipped. The load limit is
+   64 MiB for all edited WAV files together. The graphics index is optional for sound-only edits.
+
+4. Check the result
+
+       dotnet run -c Release -- --script script.txt edited
+       dotnet run -c Release -- --original --script script.txt original
+
+   Compare edited/sound.wav with original/sound.wav. Both are complete stereo mixes at 44100 Hz.
+   The script reports how many times edited sounds played. --original also bypasses edited PNGs.
+   In windowed play, SDL receives the same mix.
+
+   The files are channel recordings. A song can use many clips. Game-specific sound numbers, song loops,
+   and separate instruments inside one DAC stream would require knowledge of the game's driver.
