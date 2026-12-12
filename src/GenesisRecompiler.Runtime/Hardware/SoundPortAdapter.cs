@@ -1,8 +1,8 @@
 namespace GenesisRecompiler.Runtime.Hardware;
 
-public sealed class GenesisYm2612
+public sealed class SoundPortAdapter
 {
-    private int selectedRegister;
+    private ushort selectedRegister;
     private int timerA;
     private int timerB;
     private int mode;
@@ -10,16 +10,17 @@ public sealed class GenesisYm2612
     private long sampleClock;
     private long busyUntil;
 
-    private long sampleOrigin;
+    internal GenesisAudio? Audio { get; set; }
 
-    public byte[] Registers { get; } = new byte[512];
+    public void WritePsg(byte value) => Audio?.WritePsg(value);
 
+    private readonly byte[] timerRegisters = new byte[3];
 
-    public void Write(int port, byte value, long masterCycles)
+    public void WriteFm(int port, byte value, long masterCycles)
     {
         if ((port & 1) == 0)
         {
-            selectedRegister = ((port & 2) << 7) | value;
+            selectedRegister = (ushort)(((port & 2) << 7) | value);
             return;
         }
         Advance(masterCycles);
@@ -28,7 +29,11 @@ public sealed class GenesisYm2612
         {
             return;
         }
-        Registers[selectedRegister] = value;
+        Audio?.SetFmRegister(selectedRegister, value);
+        if (selectedRegister is >= 0x24 and <= 0x26)
+        {
+            timerRegisters[selectedRegister - 0x24] = value;
+        }
         if (selectedRegister == 0x27)
         {
             if ((value & 1) != 0 && (mode & 1) == 0)
@@ -62,7 +67,7 @@ public sealed class GenesisYm2612
     public void Reset(long masterCycles)
     {
         Advance(masterCycles);
-        Array.Clear(Registers);
+        Array.Clear(timerRegisters);
         selectedRegister = 0;
         timerA = 0;
         timerB = 0;
@@ -73,7 +78,7 @@ public sealed class GenesisYm2612
 
     private void Advance(long masterCycles)
     {
-        var nextSample = (masterCycles - sampleOrigin + 1007) / 1008;
+        var nextSample = (masterCycles + 1007) / 1008;
         var elapsed = (int)(nextSample - sampleClock);
         if (elapsed <= 0)
         {
@@ -108,6 +113,6 @@ public sealed class GenesisYm2612
         }
     }
 
-    private int TimerAPeriod() => 1024 - ((Registers[0x24] << 2) | (Registers[0x25] & 3));
-    private int TimerBPeriod() => (256 - Registers[0x26]) * 16;
+    private int TimerAPeriod() => 1024 - ((timerRegisters[0] << 2) | (timerRegisters[1] & 3));
+    private int TimerBPeriod() => (256 - timerRegisters[2]) * 16;
 }

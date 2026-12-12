@@ -41,6 +41,27 @@ public sealed class SoundTests
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).Should().Be("B09C5B72E130DF0609AF5DE828675D5FFBE165291EBE1D9929426C9FBFC06A72");
     }
 
+    [Test]
+    public void sound_scene_should_hold_fm_and_psg_channels_written_through_typed_calls()
+    {
+        // Arrange
+        var writes = new List<GenesisPortWrite>();
+
+        // Act
+        var console = new ConsoleProgram().RunFrames(Program(), 2, target =>
+        {
+            target.Bus.PortWritten = writes.Add;
+            target.EnableSound(_ => { });
+        });
+
+        // Assert
+        writes.Should().HaveCount(7);
+        console.Audio!.Scene.Fm.DacEnabled.Should().BeTrue();
+        console.Audio.Scene.Fm.DacOutput.Should().Be(4096);
+        console.Audio.Scene.Psg.State.Channels[0].Register.Should().Be(93);
+        console.Audio.Scene.Psg.State.Channels[0].Amplitude.Should().Be(1766);
+    }
+
     private byte[] Program()
     {
         return new VideoPortProgram()

@@ -9,8 +9,7 @@ public sealed record GenesisAudioCheckpoint(FmChannelsCheckpoint Fm, PsgState Ps
 
 public sealed class GenesisAudioRenderer
 {
-    private readonly FmChannelsSynthesizer fm;
-    private readonly PsgSynthesizer psg;
+    public SoundScene Scene { get; }
     private readonly BandLimitedStereoResampler resampler;
     private readonly AudioPipelineState configuration;
     private readonly Action<long, short[]> output;
@@ -22,8 +21,7 @@ public sealed class GenesisAudioRenderer
     public GenesisAudioRenderer(FmChannelsSynthesizer fm, PsgSynthesizer psg,
         long frameStart, AudioPipelineState initial, Action<long, short[]> output)
     {
-        this.fm = fm;
-        this.psg = psg;
+        Scene = new SoundScene(fm, psg);
         this.output = output;
         FrameStart = frameStart;
         configuration = initial;
@@ -48,7 +46,7 @@ public sealed class GenesisAudioRenderer
     public GenesisAudioCheckpoint CaptureState()
     {
         var state = resampler.CaptureState();
-        return new GenesisAudioCheckpoint(fm.CaptureState(), psg.State, FrameStart, configuration with
+        return new GenesisAudioCheckpoint(Scene.Fm.CaptureState(), Scene.Psg.State, FrameStart, configuration with
         {
             ResamplerOffset = state.Offset, LeftIntegrator = state.LeftIntegrator, RightIntegrator = state.RightIntegrator,
             LeftPending = state.LeftPending, RightPending = state.RightPending,
@@ -56,22 +54,28 @@ public sealed class GenesisAudioRenderer
         });
     }
 
+    public void SetFmRegister(long clock, ushort register, byte value)
+    {
+        FinishThrough(clock);
+        Scene.Fm.SetRegister(clock, register, value, AddFmSample);
+    }
+
     public void WriteFm(long clock, int port, byte value)
     {
         FinishThrough(clock);
-        fm.Write(clock, port, value, AddFmSample);
+        Scene.Fm.Write(clock, port, value, AddFmSample);
     }
 
     public byte ReadFmStatus(long clock, int port)
     {
         FinishThrough(clock);
-        return fm.ReadStatus(clock, port, AddFmSample);
+        return Scene.Fm.ReadStatus(clock, port, AddFmSample);
     }
 
     public void WritePsg(long clock, byte value)
     {
         FinishThrough(clock);
-        psg.Write(clock, value, AddPsgDelta);
+        Scene.Psg.Write(clock, value, AddPsgDelta);
     }
 
     public void FinishThrough(long clock)
@@ -85,8 +89,8 @@ public sealed class GenesisAudioRenderer
     public void FinishFrame()
     {
         var end = FrameStart + 896040;
-        psg.AdvanceTo(end, AddPsgDelta);
-        fm.AdvanceTo(end, AddFmSample);
+        Scene.Psg.AdvanceTo(end, AddPsgDelta);
+        Scene.Fm.AdvanceTo(end, AddFmSample);
         var samples = resampler.EndFrame(896040);
         for (var index = 0; index < samples.Length; index += 2)
         {

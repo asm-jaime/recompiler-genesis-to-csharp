@@ -27,8 +27,8 @@ public sealed class FmChannelsSynthesizer
     private readonly Action<long, int>[] channelOutputs;
     private ushort address;
     private readonly FmTimers? timers;
-    private bool dacEnabled;
-    private int dacOutput;
+    public bool DacEnabled { get; private set; }
+    public int DacOutput { get; private set; }
 
     public FmChannelsSynthesizer(IReadOnlyList<FmVoiceState> initial,
         IReadOnlyList<bool> initialPanLeft, IReadOnlyList<bool> initialPanRight,
@@ -96,9 +96,9 @@ public sealed class FmChannelsSynthesizer
             for (var channel = 0; channel < 6; channel++)
             {
                 voices[channel].AdvanceTo(NextSampleClock + 1, channelOutputs[channel]);
-                if (channel == 5 && dacEnabled)
+                if (channel == 5 && DacEnabled)
                 {
-                    samples[channel] = dacOutput;
+                    samples[channel] = DacOutput;
                 }
                 var sample = Math.Clamp(samples[channel], -8192, 8191);
                 left += panLeft[channel] switch
@@ -163,36 +163,40 @@ public sealed class FmChannelsSynthesizer
                 2 => 256,
                 _ => 0
             }));
+            return;
         }
-        else
+        SetRegister(masterClock, address, value, output);
+    }
+
+    public void SetRegister(long masterClock, ushort register, byte value, Action<long, FmChannelsSample> output)
+    {
+        AdvanceTo(masterClock, output);
+        address = register;
+        if (address == 0x2a)
         {
-            AdvanceTo(masterClock, output);
-            if (address == 0x2a)
+            DacOutput = (value - 0x80) << 6;
+        }
+        if (address == 0x2b)
+        {
+            DacEnabled = (value & 128) != 0;
+        }
+        if ((address & 0x1fc) is 0xb4 or 0x1b4)
+        {
+            var channel = (address & 3) + (address switch
             {
-                dacOutput = (value - 0x80) << 6;
-            }
-            if (address == 0x2b)
+                >= 256 => 3,
+                _ => 0
+            });
+            if ((address & 3) != 3)
             {
-                dacEnabled = (value & 128) != 0;
-            }
-            if ((address & 0x1fc) is 0xb4 or 0x1b4)
-            {
-                var channel = (address & 3) + (address switch
-                {
-                    >= 256 => 3,
-                    _ => 0
-                });
-                if ((address & 3) != 3)
-                {
-                    panLeft[channel] = (value & 128) != 0;
-                    panRight[channel] = (value & 64) != 0;
-                }
+                panLeft[channel] = (value & 128) != 0;
+                panRight[channel] = (value & 64) != 0;
             }
         }
         foreach (var voice in voices)
         {
-            voice.Write(masterClock, port, value, (_, _) => { });
+            voice.SetRegister(register, value);
         }
-        timers?.Write(masterClock, port, value);
+        timers?.SetRegister(masterClock, register, value);
     }
 }

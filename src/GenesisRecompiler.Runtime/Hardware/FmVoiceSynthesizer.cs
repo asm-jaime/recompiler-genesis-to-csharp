@@ -161,6 +161,12 @@ public sealed class FmVoiceSynthesizer
             return;
         }
         AdvanceTo(masterClock, output);
+        SetRegister(address, value);
+    }
+
+    internal void SetRegister(ushort register, byte value)
+    {
+        address = register;
         if (address < 0x30)
         {
             WriteMode(value);

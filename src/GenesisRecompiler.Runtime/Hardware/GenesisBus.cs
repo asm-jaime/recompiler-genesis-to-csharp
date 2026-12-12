@@ -41,8 +41,7 @@ public sealed class GenesisBus : IZ80Bus
     public uint SramEnd { get; }
     public VideoClock Clock { get; }
     public IVideoPorts Video { get; internal set; }
-    public GenesisYm2612 Ym2612 { get; } = new();
-    public GenesisPsg Psg { get; } = new();
+    public SoundPortAdapter Sound { get; } = new();
     public ControllerPorts Controllers { get; } = new();
     private bool soundWordWriting;
 
@@ -93,7 +92,7 @@ public sealed class GenesisBus : IZ80Bus
                 AdditionalMasterCycles += 7;
                 if ((address & 0x6000) == 0x4000)
                 {
-                    return Ym2612.ReadStatus((int)(address & 3), Clock.MasterCycles);
+                    return Sound.ReadStatus((int)(address & 3), Clock.MasterCycles);
                 }
                 return ReadMemory((ushort)(address & 0x7FFF));
             }
@@ -239,7 +238,7 @@ public sealed class GenesisBus : IZ80Bus
             if (released && resetReleased is false)
             {
                 Z80Reset?.Invoke();
-                Ym2612.Reset(Clock.MasterCycles);
+                Sound.Reset(Clock.MasterCycles);
                 if (busRequested is false)
                 {
                     Z80Resumed?.Invoke();
@@ -247,7 +246,7 @@ public sealed class GenesisBus : IZ80Bus
             }
             else if (released is false)
             {
-                Ym2612.Reset(Clock.MasterCycles);
+                Sound.Reset(Clock.MasterCycles);
             }
             resetReleased = released;
             return;
@@ -280,14 +279,14 @@ public sealed class GenesisBus : IZ80Bus
     {
         PortWritten?.Invoke(new GenesisPortWrite("YM", SoundPorts.FmAddress + (uint)port, 1, value));
         SoundWrites.Fm(port, value, fromSoundProcessor);
-        Ym2612.Write(port, value, clock);
+        Sound.WriteFm(port, value, clock);
     }
 
     internal void WritePsg(byte value, bool fromSoundProcessor)
     {
         PortWritten?.Invoke(new GenesisPortWrite("PSG", SoundPorts.Psg, 1, value));
         SoundWrites.Psg(fromSoundProcessor);
-        Psg.Write(value);
+        Sound.WritePsg(value);
     }
 
     public void WriteWord(uint address, ushort value, M68000AccessKind kind, bool supervisor)
@@ -391,7 +390,7 @@ public sealed class GenesisBus : IZ80Bus
         }
         if (address < 0x6000)
         {
-            return Ym2612.ReadStatus(address & 3, FrameStart + SoundMasterCycles + SoundAccessCycles * 15L);
+            return Sound.ReadStatus(address & 3, FrameStart + SoundMasterCycles + SoundAccessCycles * 15L);
         }
         if (address >= 0x8000)
         {

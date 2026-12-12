@@ -12,7 +12,7 @@ public sealed class GenesisAudio
     private readonly Action<short[]> output;
     private readonly GenesisAudioRenderer renderer;
     private GenesisConsole? console;
-    private readonly ushort[] selectedRegisters = new ushort[2];
+    public SoundScene Scene => renderer.Scene;
     private long lastClock;
 
     public GenesisAudio(Action<short[]> output, uint masterClock)
@@ -30,7 +30,7 @@ public sealed class GenesisAudio
     public void Attach(GenesisConsole target)
     {
         console = target;
-        target.Bus.PortWritten = Write;
+        target.Bus.Sound.Audio = this;
     }
 
     public void Detach()
@@ -39,7 +39,7 @@ public sealed class GenesisAudio
         {
             return;
         }
-        console.Bus.PortWritten = null;
+        console.Bus.Sound.Audio = null;
         console = null;
     }
 
@@ -50,32 +50,6 @@ public sealed class GenesisAudio
             return;
         }
         Run(() => renderer.FinishThrough(frameEnd));
-    }
-
-    private void Write(GenesisPortWrite write)
-    {
-        if (Failure is not null || console is null)
-        {
-            return;
-        }
-        if (write.Device == "YM")
-        {
-            var port = (int)(write.Address & 3);
-            var value = (byte)write.Value;
-            var bank = port >> 1;
-            if ((port & 1) == 0)
-            {
-                selectedRegisters[bank] = value;
-                Fm(port, value);
-                return;
-            }
-            Fm(port, Mask(selectedRegisters[bank], value));
-            return;
-        }
-        if (write.Device == "PSG")
-        {
-            Psg((byte)write.Value);
-        }
     }
 
     private byte Mask(int register, byte value)
@@ -93,16 +67,22 @@ public sealed class GenesisAudio
         return (byte)masked;
     }
 
-    private void Fm(int port, byte value)
+    internal void SetFmRegister(ushort register, byte value)
     {
-        var clock = Clock();
-        Run(() => renderer.WriteFm(clock, port, value));
+        if (Failure is null)
+        {
+            var clock = Clock();
+            Run(() => renderer.SetFmRegister(clock, register, Mask(register & 255, value)));
+        }
     }
 
-    private void Psg(byte value)
+    internal void WritePsg(byte value)
     {
-        var clock = Clock();
-        Run(() => renderer.WritePsg(clock, value));
+        if (Failure is null)
+        {
+            var clock = Clock();
+            Run(() => renderer.WritePsg(clock, value));
+        }
     }
 
     private long Clock()

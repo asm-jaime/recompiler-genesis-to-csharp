@@ -61,6 +61,23 @@ public sealed class ProjectWriterTests
     }
 
     [Test]
+    public void project_writer_should_write_a_project_without_the_sound_chip_protocol()
+    {
+        // Arrange
+        var rom = new Programs.VideoPortProgram().Words(0x13FC, 0x009F, 0x00C0, 0x0011).Build();
+        var folder = Directory.CreateTempSubdirectory().FullName;
+
+        // Act
+        var project = new ProjectWriter().Write(rom, folder, null, new SupportSources().Read());
+
+        // Assert
+        var files = project.Files.Select(Path.GetFileName);
+        files.Should().Contain(["SoundPortAdapter.cs", "SoundScene.cs"]).And.NotContain(["GenesisYm2612.cs", "GenesisPsg.cs"]);
+        File.ReadAllText(Path.Combine(folder, "Recompiled", "RecompiledProgram.cs")).Should().Contain("machine.WritePsg(");
+        Directory.Delete(folder, true);
+    }
+
+    [Test]
     public void project_writer_should_write_a_project_without_the_video_chip()
     {
         // Arrange

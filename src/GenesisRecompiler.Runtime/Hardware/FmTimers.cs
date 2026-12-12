@@ -73,6 +73,13 @@ public sealed class FmTimers
             }));
             return;
         }
+        SetRegister(masterClock, address, value);
+    }
+
+    internal void SetRegister(long masterClock, ushort register, byte value)
+    {
+        address = register;
+        AdvanceFrames(masterClock);
         AdvanceBatch(masterClock);
         var frameStart = frameEnd - 896040;
         var local = masterClock - frameStart;
