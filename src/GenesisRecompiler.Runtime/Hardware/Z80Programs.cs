@@ -10,7 +10,12 @@ public enum Z80Access
     FmData = 2,
     Dac = 4,
     Psg = 8,
-    BankRead = 16
+    BankRead = 16,
+    FmKey = 32,
+    FmOperator = 64,
+    FmFrequency = 128,
+    FmAlgorithm = 256,
+    FmPanning = 512
 }
 
 public sealed class Z80Upload(int address, byte[] original)
@@ -18,6 +23,8 @@ public sealed class Z80Upload(int address, byte[] original)
     public int Address { get; } = address;
     public byte[] Original { get; } = original;
     public Dictionary<int, Z80Access> Instructions { get; } = [];
+    public Dictionary<int, uint> FirstBankReads { get; } = [];
+    public Dictionary<int, int> FirstMainWritesRead { get; } = [];
     public string Identity { get; } = $"{address:X4}-{Convert.ToHexString(SHA256.HashData(original))}";
 }
 
@@ -103,7 +110,7 @@ public sealed class Z80Programs
         instruction = address & 0x1FFF;
         current = null;
         access = Z80Access.None;
-        if (address < RamSize)
+        if (address < 2 * RamSize)
         {
             current = owners[instruction];
         }
@@ -111,10 +118,49 @@ public sealed class Z80Programs
 
     internal void Fetch(ushort address, byte value)
     {
-        if (current is not null && (address >= RamSize || owners[address] != current || current.Original[address - current.Address] != value))
+        var physical = address & 0x1FFF;
+        if (current is not null && (address >= 2 * RamSize || owners[physical] != current || current.Original[physical - current.Address] != value))
         {
             current = null;
         }
+    }
+
+    internal void BankRead(uint address)
+    {
+        access |= Z80Access.BankRead;
+        current?.FirstBankReads.TryAdd(instruction, address);
+    }
+
+    internal void RamRead(int address)
+    {
+        if (current is not null && owners[address] is { } owner && owner != current)
+        {
+            current.FirstMainWritesRead.TryAdd(instruction, address);
+        }
+    }
+
+    internal void Fm(int port, int selected)
+    {
+        if ((port & 1) == 0)
+        {
+            access |= Z80Access.FmAddress;
+            return;
+        }
+
+        access |= selected switch
+        {
+            _ when (selected >> 8) != (port >> 1) => Z80Access.FmData,
+            0x2A => Z80Access.Dac,
+            0x28 => Z80Access.FmKey,
+            _ => (selected & 0xFF) switch
+            {
+                >= 0x30 and <= 0x9F => Z80Access.FmOperator,
+                >= 0xA0 and <= 0xAE => Z80Access.FmFrequency,
+                >= 0xB0 and <= 0xB2 => Z80Access.FmAlgorithm,
+                >= 0xB4 and <= 0xB6 => Z80Access.FmPanning,
+                _ => Z80Access.FmData
+            }
+        };
     }
 
     internal void Access(Z80Access kind)

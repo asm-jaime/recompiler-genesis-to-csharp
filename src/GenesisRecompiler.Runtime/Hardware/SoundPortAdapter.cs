@@ -11,6 +11,7 @@ public sealed class SoundPortAdapter
     private long sampleClock;
     private long busyUntil;
 
+    internal int SelectedRegister => selectedRegister;
     internal GenesisAudio? Audio { get; set; }
 
     public void WritePsg(byte value) => Audio?.WritePsg(value);

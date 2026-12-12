@@ -142,6 +142,56 @@ public sealed class Z80ProgramTests
         Directory.Delete(folder, true);
     }
 
+    [Test]
+    public void z80_listings_should_name_branch_targets_ports_and_ram_and_show_observed_reads()
+    {
+        // Arrange
+        var folder = Directory.CreateTempSubdirectory();
+        var programs = new Z80Programs();
+        var files = new Z80ProgramFiles(folder.FullName, "test");
+        var rom = Upload(new VideoPortProgram(),
+        [
+            0x31, 0x00, 0x1F, 0xCD, 0x09, 0x00, 0x18, 0x00, 0x76,
+            0x3A, 0x00, 0x01, 0x32, 0x11, 0x7F, 0x3A, 0x20, 0x80, 0xC9
+        ]).Build();
+        var runner = new ConsoleProgram();
+        runner.RunFrames(rom, 2, target => target.UseZ80Programs(programs));
+
+        // Act
+        files.Write(programs);
+        var listing = File.ReadAllText(Path.Combine(folder.FullName, "z80", "program-001.asm.txt"));
+        var loaded = files.Load();
+        runner.RunFrames(rom, 2, target => target.UseZ80Programs(loaded));
+
+        // Assert
+        listing.Should().Contain("call routine_0009").And.Contain("jr location_0008")
+            .And.Contain("ld a,(ram_0100)").And.Contain("ld (psg),a").And.Contain("68000 write at $0100")
+            .And.Contain("bank read at $000020");
+        files.Refusals.Should().BeEmpty();
+        loaded.Applied.Should().Be(1);
+        loaded.Changed.Should().Be(0);
+        folder.Delete(true);
+    }
+
+    [Test]
+    public void z80_programs_should_trace_mirrored_ram_execution_and_identify_fm_key_writes()
+    {
+        // Arrange
+        var programs = new Z80Programs();
+        var rom = Upload(new VideoPortProgram(),
+        [
+            0xC3, 0x03, 0x20, 0x3E, 0x28, 0x32, 0x00, 0x40, 0x3E, 0xF0, 0x32, 0x01, 0x40, 0x76
+        ]).Build();
+
+        // Act
+        new ConsoleProgram().RunFrames(rom, 2, target => target.UseZ80Programs(programs));
+
+        // Assert
+        var instructions = programs.Executed.Single().Instructions;
+        instructions.Keys.Should().Equal(0, 3, 5, 8, 10, 13);
+        instructions[10].ToString().Should().Contain("FmKey");
+    }
+
     private VideoPortProgram Upload(VideoPortProgram program, byte[] bytes)
     {
         program.Words(0x33FC, 0x0100, 0x00A1, 0x1100, 0x33FC, 0x0100, 0x00A1, 0x1200);

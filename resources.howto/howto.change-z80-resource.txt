@@ -1,0 +1,62 @@
+HOW TO EDIT A Z80 PROGRAM
+-------------------------
+
+1. Capture a run
+
+   Launch the generated game, play the parts you want to change and press F12. Alternatively, with rom.bin
+   in the generated project, run a button script. One example script contains "wait 600", "press start 8 300"
+   and "wait 600" on separate lines.
+
+       dotnet run -c Release -- --extract script.txt resources
+
+   The recompiler supplies the recorder, assembler and Z80 executor in each generated project. Capture needs
+   gameplay. The 68000 can unpack, build or replace a driver at runtime. The Z80 runs that program and can
+   control FM, sampled audio (DAC) and PSG. The 68000 can also control these directly. The live synthesizer
+   remains C# code in Runtime. To edit channel recordings see howto.change-wav-resource.txt.
+
+2. Find the relevant code
+
+   Open resources/z80/programs.txt next to the ROM. Each program-NNN.asm.txt names one contiguous range written
+   by the 68000 between Z80 runs. A range qualifies when the Z80 executes an instruction from it. Repeated
+   identical uploads share a file. Short startup code and a later driver can use the same address.
+
+   The left column is a hexadecimal Z80 RAM address. Executed instructions are printed as assembly when their
+   bytes still come from that upload. db preserves the remaining bytes, including data and unvisited code.
+   A name ending in four hex digits refers to the address in its equ definition. routine_ marks a call target,
+   location_ a branch target and ram_ a direct RAM operand. A conditional target can be unvisited.
+
+   Search for Dac, Psg, FmKey, FmOperator, FmFrequency, FmAlgorithm and FmPanning to find observed writes,
+   including indirect ones. A single instruction can have several roles. BankRead shows the first observed
+   68000 bus address for a banked read. A separate 68000 write means that instruction read a byte from a
+   different upload. These are leads for locating commands and data. A read alone does not identify a song,
+   instrument, effect or sample. A Z80 driver can perform work unrelated to sound.
+
+3. Edit and restart
+
+   Keep programs.txt intact. Save the assembly under the same name. For a first edit, change an immediate
+   byte, for example "ld a,$92" to "ld a,$9F" before a PSG volume write. For a tone on the first PSG channel
+   these set attenuation 2 and silence. The same code may serve many sounds. Start with low speaker volume.
+
+   Keep every address and the total byte count consistent. The host assembles on launch. A semicolon begins
+   a note. db takes comma-separated $XX bytes. A number beginning with $ is hexadecimal. Branches use the
+   destination address or an equ name. Preserve extra dd, fd, edXX and bit suffixes on unusual encodings.
+   Equal length does not guarantee equal timing or valid behavior.
+
+   Playback checks the ROM identity, RAM address, original bytes by SHA-256 and length before substitution.
+   Invalid assembly is reported and skipped per file. A missing file keeps the original upload. To regenerate
+   with wider coverage, move your listing aside first, then extract again. Existing listings are preserved.
+
+4. Compare
+
+       dotnet run -c Release -- --script script.txt edited
+       dotnet run -c Release -- --original --script script.txt original
+
+   The host prints counts of applied and changed uploads plus a SHA-256 of ordered FM and PSG port addresses
+   and values. Compare sound.wav and the screenshots in the two directories. --original bypasses all edits
+   including WAV and graphics. No build of the generated C# is needed after editing the assembly.
+
+Coverage
+   This records uploaded Z80 RAM programs observed in a run. It leaves untouched instructions built by the
+   Z80, instructions assembled from several separate writes across runs, code executed from a bank window,
+   and separate data-only transfers. It does not export a song catalog or translate the Z80 program to C#.
+   Games using only 68000 sound need no Z80 listing. A run can include a startup program even in those games.

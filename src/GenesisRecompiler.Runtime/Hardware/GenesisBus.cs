@@ -283,16 +283,10 @@ public sealed class GenesisBus : IZ80Bus
     private void WriteFm(int port, byte value, bool fromSoundProcessor, long clock)
     {
         PortWritten?.Invoke(new GenesisPortWrite("YM", SoundPorts.FmAddress + (uint)port, 1, value));
-        var samples = SoundWrites.SoundDac;
         SoundWrites.Fm(port, value, fromSoundProcessor);
         if (fromSoundProcessor)
         {
-            Programs?.Access(port switch
-            {
-                0 or 2 => Z80Access.FmAddress,
-                _ when samples != SoundWrites.SoundDac => Z80Access.Dac,
-                _ => Z80Access.FmData
-            });
+            Programs?.Fm(port, Sound.SelectedRegister);
         }
         Sound.WriteFm(port, value, clock);
     }
@@ -405,6 +399,7 @@ public sealed class GenesisBus : IZ80Bus
     {
         if (address < 0x4000)
         {
+            Programs?.RamRead(address & 0x1FFF);
             return Z80Ram[address & 0x1FFF];
         }
         if (address < 0x6000)
@@ -414,11 +409,12 @@ public sealed class GenesisBus : IZ80Bus
         if (address >= 0x8000)
         {
             RequestMainBus();
-            Programs?.Access(Z80Access.BankRead);
+            var bankAddress = z80Bank | (uint)(address & 0x7FFF);
+            Programs?.BankRead(bankAddress);
             soundBankReading = true;
             try
             {
-                return ReadByte(z80Bank | (uint)(address & 0x7FFF), M68000AccessKind.Read, true);
+                return ReadByte(bankAddress, M68000AccessKind.Read, true);
             }
             finally
             {

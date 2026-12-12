@@ -113,3 +113,10 @@ PROGRESS
     uploads. A synthetic PSG driver proves assembly, edits and --original. 121 tests pass. In a local 2577-frame
     run both assembled uploads matched byte for byte, as did all sound port writes, PCM and five shots against
     --original. A single instruction edit at a traced DAC write changed the stream and PCM with all shots equal.
+  - Stage 6. Address symbols and observed FM, PSG, RAM and bank access notes in the assembly. Mirrored RAM
+    execution covered. 123 tests pass. See resources.howto/howto.change-z80-resource.txt.
+    Two other local 2729-frame runs matched bytes, port hashes, PCM and six shots each. One used the same
+    program as the first run. The other used a different image and six matching uploads. A separate game
+    matched through frame 121 but its 68000 recompiled call target 00159E was missing at frame 131.
+    Further driver-specific work needs proof of how the observed RAM and bank accesses encode requests,
+    instruments and sequences. Do not infer semantic IDs from port traffic alone.

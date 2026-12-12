@@ -73,12 +73,13 @@ public sealed class Z80ProgramFiles(string folder, string romSha1)
     private byte[] Assemble(string path, Entry entry)
     {
         var bytes = new List<byte>();
+        var symbols = new Z80Symbols();
         var lineNumber = 0;
         foreach (var source in File.ReadLines(path))
         {
             lineNumber++;
             var line = source.Split(';')[0].Trim();
-            if (line.Length == 0)
+            if (line.Length == 0 || symbols.Define(line))
             {
                 continue;
             }
@@ -105,7 +106,7 @@ public sealed class Z80ProgramFiles(string folder, string romSha1)
             }
             else
             {
-                bytes.AddRange(decoder.Assemble(instruction, address));
+                bytes.AddRange(decoder.Assemble(symbols.Resolve(instruction), address));
             }
         }
 
@@ -145,8 +146,8 @@ public sealed class Z80ProgramFiles(string folder, string romSha1)
 
     private string Listing(Z80Upload upload)
     {
+        var symbols = new Z80Symbols();
         var result = new StringBuilder();
-        result.AppendLine("; Z80 RAM address and instruction. Preserve addresses. db holds bytes without a proven instruction.");
         var bytes = upload.Original;
         var offset = 0;
         while (offset < bytes.Length)
@@ -157,10 +158,18 @@ public sealed class Z80ProgramFiles(string folder, string romSha1)
                 && decoder.Decode(bytes.AsSpan(offset), address) is { } instruction
                 && Enumerable.Range(address + 1, instruction.Length - 1).Any(upload.Instructions.ContainsKey) is false)
             {
-                result.Append(instruction.Text);
+                result.Append(symbols.Name(instruction.Text));
                 if (access != Z80Access.None)
                 {
                     result.Append($"  ; {access}");
+                }
+                if (upload.FirstMainWritesRead.TryGetValue(address, out var ram))
+                {
+                    result.Append($"  ; first read of separate 68000 write at ${ram:X4}");
+                }
+                if (upload.FirstBankReads.TryGetValue(address, out var bank))
+                {
+                    result.Append($"  ; first bank read at ${bank:X6}");
                 }
                 result.AppendLine();
                 offset += instruction.Length;
@@ -174,6 +183,12 @@ public sealed class Z80ProgramFiles(string folder, string romSha1)
             }
             result.AppendLine("db " + string.Join(",", bytes[start..offset].Select(value => $"${value:X2}")));
         }
-        return result.ToString();
+        var header = new StringBuilder();
+        header.AppendLine("; Z80 RAM address and instruction. Preserve addresses. db holds bytes without a proven instruction.");
+        foreach (var definition in symbols.Definitions())
+        {
+            header.AppendLine(definition);
+        }
+        return header.AppendLine().Append(result).ToString();
     }
 }
