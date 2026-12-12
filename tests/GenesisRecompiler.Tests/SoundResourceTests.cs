@@ -216,6 +216,68 @@ public sealed class SoundResourceTests
         sounds.Recordings().Should().ContainSingle();
     }
 
+    [Test]
+    public void dac_resources_should_distinguish_bursts_with_the_same_silent_lead_in()
+    {
+        // Arrange
+        var sounds = new SoundResources();
+        var renderer = new GenesisAudio(_ => { }, 53693175, sounds).Renderer;
+
+        // Act
+        foreach (var start in new[] { 0L, 896040L })
+        {
+            renderer.SetFmRegister(start, 0x2B, 128);
+            for (var index = 0; index < 32; index++)
+            {
+                renderer.SetFmRegister(start + index * 4000, 0x2A, 128);
+            }
+            for (var index = 0; index < 64; index++)
+            {
+                var value = start switch
+                {
+                    0 => (byte)(128 + index),
+                    _ => (byte)(128 - index)
+                };
+                renderer.SetFmRegister(start + (32 + index) * 4000, 0x2A, value);
+            }
+            renderer.SetFmRegister(start + 400000, 0x2B, 0);
+            renderer.FinishFrame();
+        }
+
+        // Assert
+        sounds.Recordings().Should().HaveCount(2);
+        sounds.Recordings().Should().OnlyContain(clip => clip.Starts == 1);
+    }
+
+    [Test]
+    public void wav_resources_should_treat_a_regenerated_file_as_original_when_the_performance_changes()
+    {
+        // Arrange
+        var folder = Directory.CreateTempSubdirectory();
+        var files = new SoundResourceFiles(folder.FullName, "test-rom");
+        var first = new SoundResources();
+        RenderDac(first);
+        files.Write(first);
+        File.Delete(Directory.GetFiles(folder.FullName, "*.wav", SearchOption.AllDirectories).Single());
+        var second = new SoundResources();
+        var renderer = new GenesisAudio(_ => { }, 53693175, second).Renderer;
+        renderer.SetFmRegister(0, 0x2B, 128);
+        for (var index = 0; index < 120; index++)
+        {
+            renderer.SetFmRegister(index * 4032, 0x2A, (byte)(64 + index));
+        }
+        renderer.SetFmRegister(483840, 0x2B, 0);
+
+        // Act
+        files.Write(second);
+        var loaded = files.Load();
+        RenderDac(loaded);
+
+        // Assert
+        loaded.Replacements.Should().Be(0);
+        folder.Delete(true);
+    }
+
     private short[] RenderNote(SoundResources sounds)
     {
         var samples = new List<short>();

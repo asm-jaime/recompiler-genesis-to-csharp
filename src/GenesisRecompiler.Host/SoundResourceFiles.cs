@@ -25,9 +25,10 @@ public sealed class SoundResourceFiles(string folder, string romSha1)
             }
 
             codec.Write(path, new SoundClip(recording.SampleRate, recording.Samples));
-            if (listed.ContainsKey(name) is false)
+            var digest = Digest(path);
+            if (listed.TryGetValue(name, out var previous) is false || digest != previous)
             {
-                File.AppendAllText(index, $"{name} rom={romSha1} sha256={Digest(path)} rate={recording.SampleRate} samples={recording.Samples.Length} starts={recording.Starts}\n");
+                File.AppendAllText(index, $"{name} rom={romSha1} sha256={digest} rate={recording.SampleRate} samples={recording.Samples.Length} starts={recording.Starts}\n");
             }
             added++;
         }

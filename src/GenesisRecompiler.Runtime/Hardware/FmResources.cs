@@ -8,8 +8,10 @@ internal sealed class FmResources(SoundResources resources, uint masterClock)
         .Select(_ => new SoundResources.Voice(resources, masterClock)).ToArray();
     private readonly SoundResources.Voice dac = new(resources, masterClock);
     private readonly byte[][] instruments = Enumerable.Range(0, 6).Select(_ => new byte[48]).ToArray();
-    private readonly byte[] prefix = new byte[16];
-    private readonly long[] clocks = new long[16];
+    private const int PrefixLength = 16;
+    private readonly byte[] prefix = new byte[PrefixLength];
+    private readonly long[] clocks = new long[PrefixLength];
+    private byte? steadyValue;
     private int rendered;
     private readonly long idleClocks = masterClock / 100;
     private int prefixLength;
@@ -25,15 +27,24 @@ internal sealed class FmResources(SoundResources resources, uint masterClock)
         }
 
         lastWrite = clock;
-        if (prefixLength == prefix.Length)
+        if (prefixLength == prefix.Length || value == steadyValue)
         {
             return false;
         }
 
+        steadyValue = null;
         prefix[prefixLength] = value;
         clocks[prefixLength++] = clock;
         if (prefixLength == prefix.Length)
         {
+            if (prefix.AsSpan().IndexOfAnyExcept(value) < 0)
+            {
+                Flush(synthesizer, output);
+                EndDac(clock);
+                steadyValue = value;
+                return true;
+            }
+
             var start = clocks[rendered];
             synthesizer.AdvanceTo(start, output);
             dac.Start($"dac-{Convert.ToHexString(prefix)}", start);
@@ -106,6 +117,7 @@ internal sealed class FmResources(SoundResources resources, uint masterClock)
 
     private void EndDac(long clock)
     {
+        steadyValue = null;
         rendered = 0;
         prefixLength = 0;
         dac.Start(null, clock);
