@@ -1,4 +1,27 @@
-STATUS  No active task.
+CURRENT TASK  68000 exception entry, TRAP and RTE
+STATUS  In progress. Roadmap step 4.
 
-Last completed task in resources.history/task.movep-and-decimal.txt.
-See resources.howto/howto.roadmap.txt for remaining work.
+Goal
+  Recompile TRAP and TRAPV, enter the handler through the vector table and resume through RTE.
+  Match the reference for user and supervisor stacks, saved PC and status, privilege violations,
+  restored trace state and odd RTE targets. Share exception entry with console interrupts.
+
+Stages
+  1. Require all 40 TRAP and TRAPV samples to match. Run hand-assembled handlers through RTE in
+     both modes, checking the frame, restored state, conditional trap and continued execution.
+  2. Require all 20 RTE samples to match. Check privilege, trace and instruction address error frames.
+  3. Verify interrupt entry from user mode and return to the user stack.
+  4. Compare all 2,540 outcomes with 919bdf5 and run both checks on the six free games.
+
+Proof
+  First see each named test fail. Run the whole suite before committing each stage.
+  dotnet test --project tests/GenesisRecompiler.Tests --output Detailed
+  tests.e2e/compare-examples.sh /tmp/genesis-exceptions-compare
+  tests.e2e/run-examples.sh /tmp/genesis-exceptions-play --resources
+  Require all previous matches, interpreter equality every frame, unchanged screenshots and equal
+  PCM with untouched resources. Report independent emulator differences separately.
+
+PROGRESS
+  Baseline at 919bdf5 has 1,821 matches, 547 runtime refusals and 172 cases not recompiled.
+  All 40 TRAP and TRAPV samples match. User stack switching, frame contents, handler changes to
+  saved status and both TRAPV paths verified. All 134 tests passed. Next, RTE.

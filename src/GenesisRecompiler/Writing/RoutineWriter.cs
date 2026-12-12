@@ -48,7 +48,8 @@ public sealed class RoutineWriter
     private bool EndsBlock(Instruction instruction)
     {
         return instruction.Operation is Operation.Branch or Operation.DecrementAndBranch or Operation.BranchToSubroutine
-            or Operation.JumpToSubroutine or Operation.Jump or Operation.Return or Operation.ReturnAndRestore or Operation.ReturnFromException;
+            or Operation.JumpToSubroutine or Operation.Jump or Operation.Return or Operation.ReturnAndRestore or Operation.ReturnFromException
+            or Operation.Trap or Operation.TrapOnOverflow;
     }
 
     private void WriteRun(StringBuilder source)
@@ -233,7 +234,7 @@ public sealed class RoutineWriter
 
     private bool ForgetsRegisters(Instruction instruction)
     {
-        return EndsBlock(instruction) || instruction.Operation is Operation.Trap or Operation.TrapOnOverflow or Operation.Stop;
+        return EndsBlock(instruction) || instruction.Operation == Operation.Stop;
     }
 
     private uint? LoadedAddress(Instruction instruction)

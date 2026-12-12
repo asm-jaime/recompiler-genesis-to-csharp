@@ -39,6 +39,11 @@ public sealed class RoutineTransfer(IReadOnlySet<uint> routineAddresses, IReadOn
             $"    machine.RequireReturn(0x{returnAddress:X});", "}"];
     }
 
+    public IEnumerable<string> HandleException(string targetExpression, uint returnAddress)
+    {
+        return [$"Call({targetExpression});", $"machine.RequireReturn(0x{returnAddress:X});"];
+    }
+
     public IEnumerable<string> Return(string machineStatement)
     {
         return [machineStatement, "return;"];

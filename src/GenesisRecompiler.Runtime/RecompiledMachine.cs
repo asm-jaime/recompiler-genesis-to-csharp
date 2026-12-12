@@ -98,6 +98,15 @@ public sealed class RecompiledMachine
         Devices?.Instruction(this, address);
     }
 
+    public uint EnterException(int vector, uint returnAddress)
+    {
+        var savedStatus = Status;
+        SetStatus((ushort)((Status | SupervisorFlag) & ~TraceFlag));
+        PushLong(returnAddress);
+        PushWord(savedStatus);
+        return InstructionAddress(ReadMemory((uint)vector * 4, RecompiledSize.Long));
+    }
+
     public void ReturnFromException()
     {
         RequireSupervisor("RTE");

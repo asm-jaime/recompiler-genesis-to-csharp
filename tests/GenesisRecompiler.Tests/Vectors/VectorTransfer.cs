@@ -24,6 +24,11 @@ public sealed class VectorTransfer : IControlTransfer
         return ["{", $"    var target = {targetExpression};", $"    machine.PushLong(0x{returnAddress:X});", "    return target;", "}"];
     }
 
+    public IEnumerable<string> HandleException(string targetExpression, uint returnAddress)
+    {
+        return [$"return {targetExpression};"];
+    }
+
     public IEnumerable<string> Return(string machineStatement)
     {
         return [machineStatement, "return machine.ReturnedTo;"];

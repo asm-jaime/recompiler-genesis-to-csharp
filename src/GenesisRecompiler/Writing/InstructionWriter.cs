@@ -13,6 +13,8 @@ public interface IControlTransfer
 
     IEnumerable<string> CallTo(string targetExpression, uint returnAddress);
 
+    IEnumerable<string> HandleException(string targetExpression, uint returnAddress);
+
     IEnumerable<string> Return(string machineStatement);
 
     IEnumerable<string> FallThrough(uint next);
@@ -93,6 +95,17 @@ public sealed class InstructionWriter(string machine)
                 return statements;
             case Operation.ReturnFromException:
                 statements.AddRange(transfer.Return($"{machine}.ReturnFromException();"));
+                return statements;
+            case Operation.Trap:
+                statements.AddRange(transfer.HandleException($"{machine}.EnterException({32 + instruction.Data}, 0x{instruction.Next:X})", instruction.Next));
+                statements.AddRange(transfer.FallThrough(instruction.Next));
+                return statements;
+            case Operation.TrapOnOverflow:
+                statements.Add($"if ({machine}.Condition(RecompiledCondition.OverflowSet))");
+                statements.Add("{");
+                statements.AddRange(transfer.HandleException($"{machine}.EnterException(7, 0x{instruction.Next:X})", instruction.Next).Select(Indent));
+                statements.Add("}");
+                statements.AddRange(transfer.FallThrough(instruction.Next));
                 return statements;
         }
 

@@ -68,6 +68,21 @@ public sealed class RecompiledVectorTests
         mismatches.Should().BeEmpty();
     }
 
+    [Test]
+    public void trap_and_trapv_should_match_all_vectors()
+    {
+        // Arrange
+        var vectors = new VectorSamples().Read().Where(vector => Family(vector) is "TRAP" or "TRAPV").ToList();
+
+        // Act
+        var mismatches = Check(vectors, requireMatch: true);
+
+        // Assert
+        vectors.Count(vector => Family(vector) == "TRAP").Should().Be(VectorSamples.PerFamily);
+        vectors.Count(vector => Family(vector) == "TRAPV").Should().Be(VectorSamples.PerFamily);
+        mismatches.Should().BeEmpty();
+    }
+
     public List<string> Check(IReadOnlyList<InstructionVector> vectors, bool requireMatch = false)
     {
         var decoder = new InstructionDecoder();
