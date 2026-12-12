@@ -1,0 +1,695 @@
+CONCRETE SOUND IMPLEMENTATION FOR GENESIS -> C#
+==============================================
+Prepared: 2026-12-12
+Repository: https://github.com/asm-jaime/recompiler-genesis-to-csharp
+Inspected and patched base: f8f28ea734db904b9adebaffe26e853a01d25ce3
+Companion source package: genesis-audio-starter.zip
+
+0. THE DECISION I WOULD MAKE
+---------------------------
+
+Yes, we can make editable sound resources and readable C# sound controllers.
+The easy first implementation is already written in the companion package:
+
+  1. Apply two small allocation fixes to the existing FM renderer.
+  2. Add an optional PCM source at the existing physical DAC contribution.
+  3. Load a WAV once, schedule its start and stop in logical master ticks,
+     and let the existing pan/resampler/filter/SDL path do the rest.
+  4. Bind ONE proved accepted playback instance to that source.
+  5. Expand to native C# controllers and other sound resources after that
+     first replacement works in a game.
+
+I would not begin by writing a new YM2612 or by trying to convert an arbitrary
+sound driver directly into a folder of independent WAV files. Your project
+already contains the difficult synthesis arithmetic and an SDL output path.
+There is enough existing code to make a much smaller first change.
+
+The previous report supplied the architecture and audit. This follow-up adds
+compiled code, executable checks, applicable patches, synthetic audio examples,
+and a reproducible measurement. It also marks what still requires per-game
+evidence. In particular, this package does not discover a real game's request
+routine and does not claim a commercial game has been converted.
+
+1. WHAT THE WORKING PACKAGE ACTUALLY IMPLEMENTS
+----------------------------------------------
+
+Audio/PcmClip.cs
+  An immutable copied PCM16 asset, mono or stereo, with a declared sample rate.
+  A loop is a nonempty source-frame interval [start, end). The end is excluded.
+
+Audio/Pcm16WaveCodec.cs
+  A bounded RIFF/WAVE PCM16 reader and writer. It handles mono/stereo, odd
+  chunk padding, unknown chunks, and fmt/data ordering. It rejects malformed,
+  truncated, oversized, duplicate, or unsupported data. It is deliberately
+  not an MP3/OGG decoder. The default PCM decode budget is 64 MiB.
+
+Audio/SamplePlayback.cs
+  A deterministic sample player. It computes the asset frame from absolute
+  logical time with UInt128 integer arithmetic. It supports an intro followed
+  by a loop. It does not accumulate a floating-point playback cursor.
+
+Audio/SampleVoiceTimeline.cs
+  A bounded queue of timed start/stop commands. It has stable same-time order,
+  priorities, instance tokens, and explicit ownership. Events are applied when
+  rendering reaches them, not when the caller happens to enqueue them.
+
+Audio/TimedSampleMixer.cs
+  A stereo mixer for independent native cues. It adds into wide integers and
+  clips once after all contributions. It supports contiguous blocks and exact
+  in-place mixing. This is useful for genuinely independent native audio.
+
+Audio/DacSampleOverride.cs
+  A one-slot mono source for replacing the physical DAC contribution. It uses
+  master ticks, and it retains ownership after a short file ends until a stop
+  for the owning instance arrives. This differs deliberately from a normal
+  independent one-shot, which releases its slot when the file ends.
+
+Runner/DemoSoundController.cs
+  A small native C# controller with state: successive pickups alternate left
+  and right, a high-priority effect interrupts a lower-priority one, and a
+  stored instance token controls a loop. Its policy is illustrative, not a
+  recovered game driver's behavior. It demonstrates the eventual shape of
+  readable generated sound logic.
+
+Integration/
+  A small repository patch, a thin DAC adapter, six executable integration
+  checks using actual Runtime source, and a combined patch including the FM
+  optimization. A separate hook-only patch is also available.
+
+Performance/
+  A deterministic event-stream benchmark, the small optimization patch,
+  original measurements, an independent reproduction, and a Python script
+  that extracts the pinned sources with git show into temporary directories.
+  It leaves the user's supplied repository unchanged.
+
+The package does not contain the original repository, a commercial ROM, or
+copied commercial audio. All supplied WAV examples are newly synthesized.
+
+2. THE FIRST CONCRETE IMPROVEMENT: STOP ALLOCATING FM STATE PER SAMPLE
+--------------------------------------------------------------------
+
+In the inspected FmVoiceSynthesizer.cs, FmVoiceState is a record class. The
+render loop repeatedly updates it with `with` expressions. Those updates
+create new heap objects even though the operation is essentially replacing
+a set of current numerical values. Separately, FmChannelsSynthesizer creates
+a capturing output delegate inside the sample/channel loop.
+
+The recommended patch makes two narrowly scoped changes:
+
+  public sealed record FmVoiceState(...)
+
+becomes:
+
+  public readonly record struct FmVoiceState(...)
+
+and six output delegates are created once per synthesizer:
+
+  private Action<long, int>[] CreateChannelOutputs()
+  {
+      var outputs = new Action<long, int>[6];
+      for (var channel = 0; channel < outputs.Length; channel++)
+      {
+          var channelIndex = channel;
+          outputs[channel] = (_, value) => samples[channelIndex] = value;
+      }
+      return outputs;
+  }
+
+The loop reuses channelOutputs[channel]. Both constructors initialize the
+array, including construction from a checkpoint. The separate local variable
+for channelIndex prevents the closures from sharing the changing loop index.
+
+MEASURED RESULT
+
+The supplied synthetic stream has 35,996 events and renders roughly six seconds
+of sound through FM, PSG, DAC, panning, the existing resampler, and filtering.
+
+Profile   Original allocated bytes   Patched allocated bytes   Reduction
+NTSC                  452,032,256                 4,043,296       99.1055%
+PAL                   452,042,968                 4,054,008       99.1032%
+
+Gen0 collections during the measured interval went from 108 to zero in both
+profiles. Allocation counts reproduced exactly in a separate execution of
+the supplied comparison script. These numbers measure allocation traffic in
+the render interval, not peak live memory, total game memory, or source size.
+
+Complete output PCM was compared byte for byte. It was equal. The NTSC result
+has 264,941 stereo frames; PAL has 267,379. Hashes and all measurements are in
+Performance/measured-results.json and reproduced-comparison.json.
+
+Wall-clock speed is less conclusive on this shared host. First-run medians
+were 396.25 -> 330.46 ms NTSC and 357.60 -> 318.78 ms PAL. A separate run gave
+347.88 -> 342.98 ms and 359.57 -> 343.25 ms. Consequently I recommend the
+allocation improvement, but do not promise a stable CPU-speedup percentage.
+
+This matters to the architecture decision. Before replacing working synthesis
+to save CPU, remove the demonstrated allocation pressure. It makes the live
+C# fallback cheaper to maintain while resources are introduced gradually.
+
+The value-type change does alter a public type's semantics. Rebuild consumers
+and review external uses of null, reference identity, inheritance, or prebuilt
+binaries. Nested arrays/lists remain references; this does not make every
+nested object immutable. No incompatible use was found in the inspected source,
+but this benchmark is not an audit of unknown external consumers.
+
+An optional PSG state experiment is included for transparency. Its incremental
+benefit was small and wall time did not consistently improve. It is excluded
+from the recommended combined patch.
+
+3. THE SECOND CONCRETE IMPROVEMENT: INSERT A RESOURCE AT THE DAC SIGNAL
+---------------------------------------------------------------------
+
+The actual hook belongs in FmChannelsSynthesizer.AdvanceTo, where channel six
+selects the DAC contribution. It runs before the existing clamp, stereo pan,
+output coloration, resampling, and filtering. This is a useful boundary already
+present in your source; no new global sound scene is required to try it.
+
+The added interface is only:
+
+  public interface IDacSampleSource
+  {
+      bool TryRead(long masterTick, out short monoPcm16);
+  }
+
+Its result has a precise meaning:
+
+  false: retain the current original DAC latch.
+  true:  substitute the supplied mono PCM16 amplitude for this sample tick.
+
+The changed part of the real renderer is:
+
+  if (channel == 5 && dacEnabled)
+  {
+      samples[channel] = dacOutput;
+      if (dacSamples is not null &&
+          dacSamples.TryRead(NextSampleClock, out var replacement))
+      {
+          samples[channel] = replacement >> 2;
+      }
+  }
+
+The existing code handles the rest. Original writes still update dacOutput.
+The FM voice continues to advance. Existing DAC enable and pan behavior remain
+authoritative. When the resource releases ownership, the current original DAC
+latch is available; it has not been overwritten by the resource.
+
+WHY SHIFT RIGHT BY TWO?
+
+The current source maps an unsigned original DAC byte b to:
+
+  internal = (b - 128) << 6
+
+The equivalent signed PCM16 resource value is:
+
+  pcm16 = (b - 128) << 8
+
+Therefore pcm16 >> 2 yields the same existing internal amplitude. This is not
+an arbitrary volume adjustment. The integration checks exercise every one of
+the 256 original values, with all four pan bit combinations.
+
+Arbitrary PCM16 replacement audio passes into the renderer's existing 14-bit
+internal amplitude domain. A WAV sent through this path is deliberately subject
+to that signal path. Use a separate native stereo path for assets intended to
+retain modern stereo placement or full-resolution media-player behavior.
+
+The hook is queried only while the DAC contribution is selected. It does not
+force the DAC on, invent a playback start, or convert channel-six FM output
+into a resource. Those are controller decisions.
+
+4. ACTUAL HOST WIRING
+---------------------
+
+After applying the hook, the integration is:
+
+  var codec = new Pcm16WaveCodec();
+  var clip = codec.Read("resources/sounds/replacement.wav");
+  var resource = new DacSampleOverride(console.Bus.Region.MasterClock);
+  var adapter = new DacSampleSource(resource);
+  console.EnableSound(output.Submit, dacSamples: adapter);
+
+At an identified and accepted start of the physical DAC playback instance:
+
+  var instance = resource.ScheduleStart(acceptedMasterTick, clip);
+
+At release of that same physical contribution:
+
+  resource.ScheduleStop(stopMasterTick, instance);
+
+For a deliberately looping resource, pass its source-frame loop:
+
+  var instance = resource.ScheduleStart(
+      acceptedMasterTick,
+      clip,
+      loop: new LoopRegion(loopStartFrame, loopEndFrame));
+
+The codec and classes are included source, not pseudocode dependencies. The
+symbols acceptedMasterTick, stopMasterTick, loopStartFrame and loopEndFrame
+are project-specific facts still to be supplied from a verified controller.
+
+Use mono resources for this physical DAC path. Original panning occurs after
+substitution. Do file I/O and decoding before playback, never inside TryRead.
+Keep the source and scheduling on the owner thread for now. If rendering moves
+to a separate thread, add an explicit ordered handoff; PriorityQueue is not
+a concurrent producer/consumer queue.
+
+Schedule a command before its timestamp has been rendered. If a hook runs
+after the renderer has passed the event, correct its placement; do not silently
+backdate the command or smear it across the already produced prefix.
+
+5. THREE SMALL DETAILS THAT PREVENT LARGE AUDIO BUGS
+---------------------------------------------------
+
+A. A future start is an event, not an immediately changed field.
+
+The game can reach time T while the audio renderer still has samples before T
+to generate. Setting `currentClip = replacement` immediately would incorrectly
+change those older samples. The starter queues the start at T. The original
+contribution remains in the prefix, and the replacement begins only when the
+renderer reaches T. A specific check verifies this behavior.
+
+B. File duration and canonical ownership are different.
+
+Suppose the original contribution owns the DAC for 600 ms but the edited WAV
+lasts 200 ms. If TryRead returns false at 200 ms, the original sound suddenly
+returns for the remaining 400 ms. DacSampleOverride instead returns true with
+zero sample amplitude until the matching stop. That is silence in the DAC
+signal domain; the existing bias/filter state still follows the normal path.
+
+A declared loop is another valid policy. Returning to the original source
+before the original ownership ends must be an explicit design decision.
+
+C. Stop an instance, not just a sound name.
+
+An old sound may be interrupted and a new sound may take its slot. A delayed
+stop for the old sound must not kill the new one. Each start returns a token;
+only its matching instance can be stopped. Tests exercise stale stops and
+equal-priority commands at the same tick.
+
+The included default priority policy is lower loses, equal replaces. This is
+not a universal rule for Genesis drivers. The faithful integration should
+schedule starts after the original controller grants ownership, or provide
+a native policy proved equivalent to that controller. A queued token alone
+does not mean that the start has already won arbitration.
+
+6. WHY AN FM VOICE IS NOT SIMPLY A WAV FILE
+------------------------------------------
+
+The word "voice" can refer to several different things. Treat them separately:
+
+  A recorded waveform: sample data indexed over time. This fits a PCM asset.
+
+  An FM instrument: operator/envelope/routing/feedback parameters that affect
+  subsequent synthesis. It is not an already rendered waveform.
+
+  A sound program: instructions to wait, choose notes, change pitch/volume,
+  loop, branch, take a channel, react to variables, or stream DAC data.
+
+  A driver: executable control code interpreting those programs and interacting
+  with the game, sometimes on 68000 and sometimes on Z80.
+
+For an FM instrument, keep a typed parameter resource plus the existing live
+renderer. For a fixed isolated effect, render the effect offline and use PCM
+if its context and ownership have been characterized. For a reactive program,
+keep its control behavior as native C# and make its data editable.
+
+SDL receives final PCM. It does not understand these control structures. Your
+existing Host/AudioOutput.cs and SdlAudioDevice.cs already provide the final
+delivery path at 44,100 Hz, stereo, signed 16-bit. The starter therefore does
+not add another SDL backend or an SDL_mixer dependency.
+
+For independent native cues the connection can be as small as:
+
+  mixer.Mix(firstOutputFrame, block, block);
+  output.Submit(block);
+
+Here block is the existing complete interleaved stereo short[] buffer and
+firstOutputFrame is its contiguous frame index. TimedSampleMixer supports
+this exact in-place operation. Existing original sound stays in block unless
+it was removed at an earlier, correctly owned signal boundary.
+
+Do not send several whole WAVs consecutively to SDL_QueueAudio and expect
+simultaneous sounds. Queueing appends PCM. Mix simultaneous voices before
+submission, then submit one ordered final stream. SDL copies submitted data;
+its queue is not a semantic sound-effect controller. [S1]
+
+7. WHAT THE NATIVE C# CONTROLLER DEMONSTRATES
+-------------------------------------------
+
+The supplied DemoSoundController has real state and calls real sample code:
+
+  public void StartLoop(long outputFrame)
+  {
+      loopInstance = mixer.ScheduleStart(
+          outputFrame, 1, loop, priority: 1,
+          loop: new LoopRegion(0, loop.FrameCount));
+  }
+
+  public void StopLoop(long outputFrame)
+  {
+      if (loopInstance is { } token)
+      {
+          mixer.ScheduleStop(outputFrame, token);
+      }
+  }
+
+Other methods alternate pickup panning and schedule a higher-priority effect.
+The four-second demo produces seven accepted starts and two priority rejects.
+The audible examples let you check the result without supplying any ROM.
+
+This is the practical shape I recommend for readable generated code: a native
+controller with explicit persistent state, operating on typed assets and a
+sound renderer. A sequence need not remain opaque bytes forever. But translating
+an arbitrary program into that form requires understanding its operations,
+state, and timing; a name change from register write to PlaySound is insufficient.
+
+For a first real program, translate only the operations observed and proved:
+
+  wait until a logical tick;
+  start or stop an identified voice instance;
+  set a known parameter at a known tick;
+  change an explicit sequence position;
+  execute a documented loop or branch;
+  update the variables actually read by the game or driver.
+
+Keep operation order at equal timestamps. Key-on/key-off, timer control,
+register address selection, and special modes may carry effects beyond the
+last stored value. Do not collapse every update into a final per-frame scene.
+
+A table of last values can be a useful view of state, but timed operations
+still drive transitions. For FM, render up to an event before applying it.
+This follows the structure the current Write/AdvanceTo code already uses.
+
+8. THE MOST IMPORTANT UNFINISHED PIECE: BIND ONE REAL REQUEST
+------------------------------------------------------------
+
+The sample player is the easy part. Establishing its trigger is the next real
+task. I recommend a narrowly scoped evidence record for the first candidate:
+
+  ROM hash and selected region/clock.
+  Which CPU/controller accepts the request.
+  Exact routine or command-consumer location and relevant arguments.
+  Evidence of acceptance, rejection, replacement and cancellation.
+  Logical master tick when the contribution begins and ends.
+  Physical channels/contributions it owns.
+  Whether any other voices are already software-mixed into the DAC stream.
+  Caller-visible memory writes/status changes that must continue.
+
+The current task records both 68000-driven and Z80-driven games. Treat those
+as project observations, not universal properties of all revisions. The
+paragraph excluding Z80 work conflicts with the later Z80 measurements and
+choice of a Z80-driven next game; resolve that scope in the next task. [R1]
+
+For a 68000 driver already in recompiled C#, inspect the accepted play routine
+and the actual resource/channel setup. Computed MMIO addresses do not prevent
+this; follow the dispatch/data flow rather than searching only for literal
+0xA04000 in generated C#.
+
+For a Z80 driver, a write to the command mailbox is only a submitted request.
+Find the point where the Z80 consumes and accepts it, and preserve any busy,
+priority, queue or acknowledgement behavior. Observing a low-level write can
+help discovery, but does not by itself establish a semantic Play(id) event.
+
+In the present GenesisBus implementation, SoundWritten is reported before
+certain bus-access acceptance checks. Thus it can describe an attempted write
+which will not become an accepted chip write. Use it as diagnostic evidence,
+not a replacement trigger without checking the accepted path. [R2]
+
+Similarly, DAC-enable does not identify a sample. A driver can leave the DAC
+enabled across many sounds. There is no universal sound ID in that register.
+
+If several logical samples are mixed in software before the DAC write, this
+hook owns their combined physical contribution. Replacing one of them requires
+a boundary before that software mix or a translated controller. Do not claim
+that a physical channel hook has already separated the logical voices.
+
+For the first delivery, prefer an isolated one-shot DAC use with known start
+and stop, no concurrent software-mixed voices, and a repeatable trigger. Make
+that one resource replaceable, then generalize its binding into data. The
+project's rule that game-specific facts are inputs remains the correct rule.
+
+9. HOW TO CLASSIFY A CANDIDATE RESOURCE WITHOUT BUILDING A HUGE SYSTEM
+---------------------------------------------------------------------
+
+Record one candidate from at least a quiet state, during music, while another
+effect is active, and when repeated before it finishes. Inspect the accepted
+event stream and owned contributions, not just the final audible recording.
+
+Useful candidate results are:
+
+  Independent fixed effect:
+    A PCM clip with proven start/end/priority can be sufficient.
+
+  Fixed effect that temporarily steals an FM/PSG channel:
+    Preserve the channel claim, suppression, restoration and any state changes.
+    An extra stereo overlay alone will leave the old channel audible.
+
+  Reactive pitch/volume/tempo effect:
+    Keep a native controller plus live synthesis or parameterized sample
+    playback. This starter does not yet implement that automation.
+
+  Whole fixed music program:
+    A recording may be appropriate if pause, fade, loop and transition semantics
+    are explicit. Stems are useful only if the actual independence of layers
+    has been established; invented layers do not reproduce driver arbitration.
+
+  Unknown or context-dependent request:
+    Keep the proven live path while collecting evidence.
+
+Use numerical keys if semantic names are unknown. A useful resource identity
+contains the ROM/driver version, the proved request or resource location, and
+relevant parameters. A pretty name such as "jump" is optional metadata.
+
+The first manifest can be small: version, source fingerprint, cue key, trigger
+binding/profile, path, loop frames, clock/rate policy, contribution ownership,
+and replacement-end policy. Add only the fields the first proven case needs.
+This package does not include a manifest parser or claim that such a generic
+manifest already binds a real game.
+
+10. WHAT NOT TO USE AS PROOF OF A LOOP OR A FIXED REQUEST
+--------------------------------------------------------
+
+A repeated sequence of register values is not necessarily a loop of sound
+state. Operator phases, envelopes, feedback history, timers, LFO phase,
+noise state, playback position and filter history can still differ. Loop
+qualification needs state and output continuity appropriate to the selected
+boundary, not merely repeated register text.
+
+A fixed-rate WAV also does not automatically reproduce an irregularly timed
+DAC write sequence. The source's sample index is:
+
+  floor((masterTick - startTick) * assetRate / masterClockHz)
+
+The implementation computes that with UInt128 to avoid multiplication
+overflow. It uses zero-order hold. That gives deterministic file playback;
+it does not prove that an arbitrary original driver used that same schedule.
+
+For a strict DAC reference with irregular updates, preserve the timed value
+stream or explicitly prove the resampling used to bake it. For high-quality
+new audio at differing rates, add a suitable resampler. Avoid promising exact
+equality for every WAV simply because one mapping test passes.
+
+11. VALIDATION ALREADY EXECUTED
+-------------------------------
+
+The sample engine passed 23 checks, covering:
+
+  WAV parsing, padding, format ordering, bounds and malformed input;
+  immutable assets, rational time, long-time arithmetic and intro/loop behavior;
+  unchanged passthrough, clipping after summation, and block partitioning;
+  in-place mixing and rejection of shifted aliasing or discontinuous blocks;
+  priority at command time, same-tick order, and stale instance stops;
+  deferred DAC starts, held silence after file end, and owned priority;
+  invalid stereo/retroactive DAC commands;
+  zero allocations in the tested steady sample-render loop after setup.
+
+That last result excludes loading, constructing voices, and scheduling commands.
+It does not describe the entire existing Genesis renderer as allocation-free.
+
+Six checks executed against actual patched Runtime source, with no external
+test framework:
+
+  all 256 DAC values across four panning modes;
+  a declined override retaining original output;
+  no source query while DAC mode is disabled;
+  original DAC latch retained underneath an override;
+  full output equality for equivalent original DAC events and a sample source,
+    including the existing resampler and filter, for both selected clocks;
+  source injection through GenesisConsole.EnableSound and accepted bus writes.
+
+The full-pipeline integration outputs were:
+
+  Master clock 53,693,175 Hz: 44,156 stereo frames.
+  SHA-256 2eda2a800c4cb3ac968ee6ed6366d17fdcf66811a5b5099a52fe537781480111
+
+  Master clock 53,203,424 Hz: 44,563 stereo frames.
+  SHA-256 7f0bdb9318d5151525b431a9900dd204b2b67647c04b86587537808c27488397
+
+This test uses a fixed master-tick interval under two clock profiles, not a
+claim that both regions have the same number of video frames or duration.
+Its resource values are exact multiples of 256 so that the reference original
+8-bit DAC events have the same amplitude and sample selection.
+
+The combined optimization-plus-DAC patch passed the same six checks. It also
+passes git apply --check against the clean pinned base and git diff --check.
+The original checkout is unchanged. No changes were pushed to the remote.
+
+Four focused NUnit tests are included in the repository patch, but the
+repository's current Microsoft.Testing.Platform selection conflicted with
+the available VSTest setup. They did not execute and are not counted here.
+The standalone checks avoid that runner configuration. The existing
+GenesisYm2612.sampleOrigin compiler warning is still present.
+
+No commercial ROM, gameplay, real audio device, or complete repository test
+suite was run. PCM equality here means equality with the existing renderer
+for the supplied synthetic cases. It is not independent hardware-fidelity
+proof or proof of every game's compatibility.
+
+12. PATCHES AND RUN COMMANDS
+----------------------------
+
+Use Integration/recommended-audio-starter.patch if you want both changes.
+It contains the allocation optimization and DAC hook together. Apply only
+that form in the test checkout. The separate component patches target the
+same clean base and have overlapping context; do not stack them blindly.
+
+First, with .NET 10 SDK, from the unpacked starter directory:
+
+  dotnet run --project Runner/GenesisAudioStarter.Runner.csproj -c Release -- verify
+  dotnet run --project Runner/GenesisAudioStarter.Runner.csproj -c Release -- demo demo-output
+
+For an isolated Windows PowerShell trial:
+
+  $repo = "D:\projects\recompiler-genesis-to-csharp"
+  $trial = "D:\projects\audio-starter-trial"
+  $starter = "D:\downloads\genesis-audio-starter"
+  git -C $repo worktree add --detach $trial f8f28ea734db904b9adebaffe26e853a01d25ce3
+  git -C $trial apply --check "$starter\Integration\recommended-audio-starter.patch"
+  git -C $trial apply "$starter\Integration\recommended-audio-starter.patch"
+  dotnet run --project "$starter\Integration\GenesisAudioStarter.Integration.csproj" -c Release "-p:GenesisRepo=$trial" -- verify
+
+Substitute actual local paths. The worktree path must be a new location.
+The pinned commit must exist in the local repository. These commands do not
+switch the branch or modify the existing main working directory.
+
+The integration executable links actual Runtime source from that checkout;
+it does not depend on the full repository's test project. The patch itself
+adds the runtime interface and optional constructor/EnableSound parameters.
+
+To reproduce the measured optimization independently:
+
+  python Performance/run_benchmark.py --repo /path/to/recompiler-genesis-to-csharp
+
+or use --dotnet /path/to/dotnet and --output /path/to/results. The script reads
+the pinned original sources regardless of the checkout's working changes.
+
+13. WHAT I WOULD ASSIGN AS THE NEXT THREE IMPLEMENTATION TASKS
+-------------------------------------------------------------
+
+TASK A: LAND THE SMALL PERFORMANCE FIX
+
+Review and apply the two FM allocation changes, run the existing project
+checks in the normal development environment, and compare a real sound trace
+with the original. Keep source/API compatibility review explicit because
+FmVoiceState becomes a value type. Finish this task before broad synthesis
+redesign. The supplied benchmark already isolates the benefit.
+
+TASK B: ONE EDITABLE DAC RESOURCE IN A REAL GAME
+
+Use the supplied hook and sample classes. Identify one accepted physical DAC
+playback instance, its begin/end ticks and ownership, and store the binding
+as game-specific input. Replace it with a deliberately different WAV, trigger
+it twice, interrupt it, and check early file end. Confirm both normal and
+--original behavior. Check that caller-visible state and output outside its
+owned contribution remain unchanged. This is the first useful product result.
+
+Do not require a universal request-discovery pass before completing this one
+case. The discovery abstraction should grow from evidence in a small working
+integration, while keeping unproved cases on the existing path.
+
+TASK C: TRANSLATE ONE CONTROLLER WITHOUT LOSING ITS SEMANTICS
+
+For a 68000 driver already in C#, lift proven sound operations into typed calls
+while keeping timing and observable side effects. For a Z80-driven candidate,
+identify the relevant reachable driver code and decide whether to recompile
+that controller or retain it temporarily. A DAC overlay alone does not remove
+Z80 execution costs and is not a completed Z80 recompilation.
+
+Make sequence state, waits, request acceptance, channel ownership and parameter
+changes explicit native data/code. Reuse the FM renderer for FM resources and
+the sample player for PCM resources. Compare typed-event traces and rendered
+output against the old path before removing compatibility code for that case.
+
+14. LIMITS TO KEEP VISIBLE WHEN PROMOTING THE STARTER
+----------------------------------------------------
+
+Checkpoint restoration is not implemented for the new queue, tokens, loops,
+ownership or playback position. Passing a source to the checkpoint constructor
+is dependency injection only. The original checkpoint also omits some DAC/LFO
+state discussed in the earlier report; this patch does not repair it. Do not
+advertise exact save/restore or seek until both state sets are handled.
+
+The sample code assumes monotonically increasing logical time. For a full
+timeline reset, construct a new source and restore/schedule a consistent state.
+An SDL queue must also be handled as part of any future seek/reset design.
+
+The new classes are intentionally small: no live pitch/gain envelope automation,
+no compressed codec, no streaming file decoder, no automatic ROM extractor,
+no adaptive music system, and no game-specific trigger table. These are clear
+future extensions rather than hidden behavior inside a fake PlaySound call.
+
+Keep rendering and scheduling deterministic before tuning quality or latency.
+The current sample lookup uses zero-order hold and the DAC path deliberately
+preserves the existing signal treatment. A separate high-quality native path
+can be added for edited assets without changing the reference path's meaning.
+
+Do not interpret a low queue level or underrun as a change in the game's sound
+clock. The logical clock determines which samples exist. SDL queue management
+controls delivery and pacing. Its queue can grow if the producer continually
+gets ahead, so keep production bounded in the host rather than enqueueing
+unlimited prerecorded data. [S1]
+
+15. SOURCES AND REPRODUCIBLE EVIDENCE
+------------------------------------
+
+Repository sources below are pinned to the reviewed revision. Repository
+claims in this follow-up come from reading those files, not from general
+assumptions about all Mega Drive games.
+
+[R1] Current task and starting point:
+https://github.com/asm-jaime/recompiler-genesis-to-csharp/blob/f8f28ea734db904b9adebaffe26e853a01d25ce3/current.task.txt
+https://github.com/asm-jaime/recompiler-genesis-to-csharp/blob/f8f28ea734db904b9adebaffe26e853a01d25ce3/starting.point.txt
+
+[R2] Accepted bus writes and observation ordering:
+https://github.com/asm-jaime/recompiler-genesis-to-csharp/blob/f8f28ea734db904b9adebaffe26e853a01d25ce3/src/GenesisRecompiler.Runtime/Hardware/GenesisBus.cs
+
+[R3] Existing FM state, channel/DAC selection, rendering and filtering:
+https://github.com/asm-jaime/recompiler-genesis-to-csharp/blob/f8f28ea734db904b9adebaffe26e853a01d25ce3/src/GenesisRecompiler.Runtime/Hardware/FmVoiceSynthesizer.cs
+https://github.com/asm-jaime/recompiler-genesis-to-csharp/blob/f8f28ea734db904b9adebaffe26e853a01d25ce3/src/GenesisRecompiler.Runtime/Hardware/FmChannelsSynthesizer.cs
+https://github.com/asm-jaime/recompiler-genesis-to-csharp/blob/f8f28ea734db904b9adebaffe26e853a01d25ce3/src/GenesisRecompiler.Runtime/Hardware/GenesisAudioRenderer.cs
+https://github.com/asm-jaime/recompiler-genesis-to-csharp/blob/f8f28ea734db904b9adebaffe26e853a01d25ce3/src/GenesisRecompiler.Runtime/Hardware/FmVoicePcmRenderer.cs
+
+[R4] Console/renderer wiring and current host output:
+https://github.com/asm-jaime/recompiler-genesis-to-csharp/blob/f8f28ea734db904b9adebaffe26e853a01d25ce3/src/GenesisRecompiler.Runtime/Hardware/GenesisAudio.cs
+https://github.com/asm-jaime/recompiler-genesis-to-csharp/blob/f8f28ea734db904b9adebaffe26e853a01d25ce3/src/GenesisRecompiler.Runtime/Hardware/GenesisConsole.cs
+https://github.com/asm-jaime/recompiler-genesis-to-csharp/blob/f8f28ea734db904b9adebaffe26e853a01d25ce3/src/GenesisRecompiler.Host/AudioOutput.cs
+https://github.com/asm-jaime/recompiler-genesis-to-csharp/blob/f8f28ea734db904b9adebaffe26e853a01d25ce3/src/GenesisRecompiler.Host/SdlAudioDevice.cs
+
+[S1] Official SDL2 queue semantics, data copying, byte length, ordering and
+     unbounded queue behavior:
+https://wiki.libsdl.org/SDL2/SDL_QueueAudio
+
+[E1] Included reproducible performance evidence:
+  Performance/Program.cs
+  Performance/run_benchmark.py
+  Performance/measured-results.json
+  Performance/reproduced-comparison.json
+  Performance/README.txt
+
+[E2] Included executable behavior evidence:
+  Runner/Verification.cs
+  Integration/Program.cs
+  Evidence/verification-results.json
+
+The package's README gives the short path from download to running checks.
+The first implementation target is one accepted sound, one proved ownership
+boundary, and one editable WAV. The provided code makes that target concrete.

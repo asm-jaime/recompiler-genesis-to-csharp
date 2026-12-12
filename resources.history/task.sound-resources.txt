@@ -1,0 +1,144 @@
+TASK  Editable sound resources and Z80 programs
+STATUS  Archived 2026-12-13. Channel WAVs, Z80 assembly and release packaging are complete.
+        Roadmap step 12 retains the remaining driver and music work.
+
+Outcome
+  The old GenesisYm2612 and GenesisPsg classes are gone. The generated project still implements Genesis
+  sound behavior in software. SoundPortAdapter handles register selection, status, busy timing and timers.
+  SoundScene holds the FM and PSG synthesizers. GenesisAudioRenderer renders samples and SDL plays the mix.
+  The 68000 can write directly. Z80Cpu still executes uploaded drivers, including reassembled edits.
+
+  --extract and F12 export indexed graphics, channel WAVs and observed Z80 uploads. Play and --script
+  load edits. --original bypasses them. Releases include the editable files and indexes.
+  See resources.howto/howto.change-wav-resource.txt and resources.howto/howto.change-z80-resource.txt.
+  The last full suite passed 124 tests. For implementation advice see recommendation.sound-implementation.txt
+  in this directory.
+
+Remaining work
+  Channel matches can recur in several songs and effects. The port hash checks a run but cannot reconstruct
+  it. Independent song edits need timed events and evidence for play, stop, loop, fade and channel ownership.
+  Z80 assembly round-trips observed uploads. Translation of Z80 drivers to C# remains open.
+
+Original plan and progress follow. Proposed stages below record the initial goals. The outcome above describes
+what shipped.
+
+Facts measured before planning
+  - Earlier scratch counters misattributed some Z80 writes to the 68000. Use --script's accepted write counts.
+  - tank-battle, 1011 frames, 842 FM and 332 PSG writes from the 68000.
+  - Local commercial ROMs (resources.games.genesis/, git-ignored; one clean dump per game from the user's set),
+    measured with --script's sound counts (2729 frames, one game at a time):
+      Cool Spot: FM 637314 writes all from the Z80, DAC samples 152463 from the Z80, PSG 678 from the Z80
+      Aero the Acro-Bat: FM 583120 all from the Z80, DAC samples 132257 from the Z80, PSG 8 from the Z80
+      Disney's Aladdin, Kid Chameleon: FM and DAC all from the Z80 as well
+    The sound driver can be 68000 code (already recompiled to C#) or a Z80 program
+    (most of the commercial ones measured). For the second kind the chip goes only if the Z80 driver is recompiled
+    to C# too (it then writes typed FM calls like the 68000 drivers) or its output is recorded per request.
+    Whether every game can lose the chip is not known; each game is measured first.
+  - A batch of 40 games ran 6 builds at once and ran the machine out of memory (Dynamite Headdy's recompiled C# was
+    983 MB). Rule from now: one game at a time, the generated source size checked first (over 30 MB not built),
+    builds with DOTNET_GCHeapHardLimit=0x200000000, -nodeReuse:false, -p:UseSharedCompilation=false.
+  - Unknown yet: whether a sound request always produces the same register stream (fixed songs) or reacts to the
+    game (tempo, fades, layers). Stage 3 measures it; nothing below assumes either.
+
+Why SDL alone cannot replace the chip
+  SDL plays sample buffers: numbers for the speaker, nothing else. It has no FM synthesizer, so it cannot turn
+  "channel 1, instrument X, note C4, key on" into sound. Something must compute the samples: either beforehand (a
+  recorded WAV) or live (a synthesizer in C#). It is the picture again: SDL shows pixels, SceneRenderer computes them
+  from tiles. For sound, SDL plays samples and a sound renderer computes them from notes. Keeping a C# synthesizer is
+  not emulating a chip: no port protocol, no busy flags or timers beyond what the game reads, no Z80.
+
+What replaces the chips (same shape as the video task, resources.history/task.csharp-without-the-vdp.txt)
+  - Named sound ports and typed sound calls in the generated C#: SoundPorts constants (YM address/data per part,
+    PSG), and machine.SetFmRegister(part, register, value) / machine.WritePsg(value) where the writer proves the
+    port, like SetVideoRegister and WriteVideoData. Computed writes stay port writes that an adapter decodes.
+  - A sound scene: the FM channels (operators, algorithm, feedback, frequency, key on, panning, DAC) and the PSG
+    channels as typed state, written by the typed calls. The synthesizer renders from the scene, as SceneRenderer
+    draws from VideoScene. YM status and timers come from the frame clock (games poll them), like the video status.
+  - Sound requests as resources: the game's own sound routine (68000, now C#) is called with a sound number. Find
+    that routine per game (the routine whose calls are followed by new register streams), record each request with
+    the synthesizer to resources/sounds/NAME.wav with a sounds.txt (number, channels, loop start and end found by a
+    repeated register stream), and play the WAV through SDL when the game makes that request. A request without a
+    WAV, or one whose register stream differs from the recording (a reactive song), keeps the synthesizer.
+  - WAV only. The host reads PCM16. SDL plays the final mix.
+  - Z80 driver translation and true colour graphics are separate work.
+
+Proof (unchanged rule: equal, proven by tests)
+  - Typed calls and the sound scene: recompiled code and the reference interpreter stay equal every frame, the sound
+    write log included (tests.e2e/comparator), and the synthesizer's samples equal before and after (fast tests on
+    hand-assembled programs, sample by sample).
+  - WAV playback cannot be equal bit for bit when sounds overlap or are cut. Check: one request alone, played from
+    its WAV, equals the synthesizer's samples for the same request; overlaps are listened to and written down.
+
+Stages (each committed when its checks pass)
+  1. Named sound ports and typed sound calls in the writer and runtime; counts per example game of lowered and left
+     writes; Earthworm Jim counted locally.
+  2. Sound scene and renderer: the synthesizer reads typed state; the port protocol shrinks to an adapter for
+     computed writes; YM status and timers from the frame clock. Comparator equal; samples equal.
+  3. Sound requests: find the request routine and number per game; measure whether each request's register stream
+     repeats (fixed) or changes (reactive); list them per game.
+  4. Recording and playback: --extract writes resources/sounds/*.wav and sounds.txt for fixed requests; play and
+     --script use them; how-to resources.howto/howto.change-wav-resource.txt; a replaced WAV is heard in the game.
+  5. Generated project without the chip's port protocol (project writer check); play speed.
+
+Checks (fast tests)
+  - instruction_writer_should_name_the_sound_ports_and_lower_fm_and_psg_writes
+  - recompiled_routines_should_equal_the_reference_when_sound_writes_are_lowered
+  - sound_scene_should_hold_fm_and_psg_channels_written_through_typed_calls
+  - sound_renderer_should_give_the_same_samples_as_the_synthesizer_behind_the_ports
+  - sound_requests_should_be_found_for_a_hand_assembled_sound_routine
+  - wav_resources_should_play_a_recorded_request_with_the_same_samples
+  - project_writer_should_write_a_project_without_the_sound_chip_protocol
+  Local: compare-examples.sh every game interpreter-equal; run-examples.sh shots; Earthworm Jim played by the user.
+
+Open questions for the user
+  - Earthworm Jim's header lists Europe only, so it runs as PAL at 50 frames a second; an emulator set to USA runs it
+    at 60, about 20 percent faster. Add a setting that forces NTSC (60 Hz) per game? Not part of this task until the
+    user says so.
+
+PROGRESS
+  - Typed writes, sound scene and project writer checks pass. Computed ports and Z80 accesses share the adapter
+    with typed writes. The Z80 still runs. FM sample generation allocates zero bytes in the steady six-voice
+    test. A hand-assembled program checks the original two-frame PCM hash.
+  - --extract and F12 record channel sounds. Play and --script load edits independently of graphics.
+    See resources.howto/howto.change-wav-resource.txt for matching, file format and limits. No general driver
+    command IDs, song loops or independent voices within a software-mixed DAC burst inferred.
+  - dotnet test --project tests/GenesisRecompiler.Tests passes 116 tests. compare-examples.sh found equality
+    with the interpreter for all six games over 1011 frames each. Independent emulator timing differences remain.
+    run-examples.sh with --resources found equal shots and equal PCM with untouched resources.
+    Observed 68000 writes (typed / through memory) and WAV files in the example script
+      battle-4tris    912 / 824    3
+      breakout        949 / 824    2
+      pong            788 / 824    3
+      snake           428 / 830    4
+      space-shooter  1301 / 824    8
+      tank-battle     350 / 824    3
+  - Next work for stages 3 and 5 is to identify a driver's accepted play and stop commands and state, prove
+    which channels each request owns, and translate that controller. Check interruptions, changing streams
+    and timing before removing more of the live path. Start with the accepted writes in GenesisBus and run
+    dotnet test --project tests/GenesisRecompiler.Tests --filter FullyQualifiedName~Sound.
+
+  Editable Z80 programs (agreed next stages)
+  1. Capture actual uploads, resets and executed bytes. Done. Two hand-assembled drivers run across resets,
+     unexecuted mailbox writes excluded. 117 tests pass.
+  2. Decode Z80 instruction families losslessly, reserving db for unproven bytes.
+  3. Export resources/z80/programs.txt and editable program-NNN.asm.txt.
+  4. Assemble and apply matching uploads before execution. Respect --original and preserve edits.
+  5. Compare register writes, PCM and screenshots with unchanged resources, then test a deliberate edit.
+  6. Name proven routines, memory and hardware accesses. Leave uncertain song and instrument meanings open.
+  - Stage 2. All 2048 opcode and prefix combinations in the round-trip test preserve bytes. 118 tests pass.
+  - Stage 3. --extract and F12 write indexed assembly. Repeated extraction preserves files. 119 tests pass.
+  - Stage 4. Window and --script assemble listings on launch. The host checks ROM, RAM address, original SHA256,
+    every line address and total length. Invalid files fall back per program. 120 tests pass.
+  - Stage 5. Host reports SHA256 of the ordered sound port addresses and values, and counts applied and changed
+    uploads. A synthetic PSG driver proves assembly, edits and --original. 121 tests pass. In a local 2577-frame
+    run both assembled uploads matched byte for byte, as did all sound port writes, PCM and five shots against
+    --original. A single instruction edit at a traced DAC write changed the stream and PCM with all shots equal.
+  - Stage 6. Address symbols and observed FM, PSG, RAM and bank access notes in the assembly. Mirrored RAM
+    execution covered. 123 tests pass. See resources.howto/howto.change-z80-resource.txt.
+    Two other local 2729-frame runs matched bytes, port hashes, PCM and six shots each. One used the same
+    program as the first run. The other used a different image and six matching uploads. A separate game
+    matched through frame 121 but its 68000 recompiled call target 00159E was missing at frame 131.
+    Further driver-specific work needs proof of how the observed RAM and bank accesses encode requests,
+    instruments and sequences. Do not infer semantic IDs from port traffic alone.
+  - Release packaging. Generated command.release.sh now includes edited resources in the same incremental
+    manifest as the program. A local release test checks the first package and a changed WAV. 124 tests pass.

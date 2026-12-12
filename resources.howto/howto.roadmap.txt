@@ -1,37 +1,77 @@
 ROADMAP
 -------
 
-Order matters: each step is proven before the next one builds on it.
+Next work
+  Start with step 4 in current.task.txt. Implement MOVEP, ABCD, SBCD and NBCD, then exception handling.
+  Continue compatibility work on unresolved control flow before restructuring generated C# in step 10.
+  Steps 11 and 12 already deliver editable resources. Their remaining work is listed below.
 
-1. Routine discovery without Ghidra                    done 2026-12-07, resources.howto/howto.discovery.txt
-2. Routine writer, done 2026-12-07: a routine becomes one C# method with labels and calls. Proof: small hand-assembled programs
-   run recompiled and on the reference interpreter end in the same registers and memory.
-3. Return fallback, done 2026-12-07: when a routine does not return to its caller (stack tricks, push-address-then-RTS, task
-   switches), continue through a dispatcher instead of failing. Proof: hand-assembled programs using each trick.
-4. Missing instructions in the runtime: ABCD, SBCD, NBCD, MOVEP, CHK, TRAP/TRAPV, exception processing.
-   Proof: the sampled vectors of each family change from "refused" to "match".
-5. Genesis hardware, done 2026-12-07, common to every game, in GenesisRecompiler.Runtime: VDP and renderer, YM2612, PSG, Z80
-   (runs the game's own sound driver), pads, SRAM. Copied from an earlier project (GenesisBus, GenesisVdp,
-   GenesisRenderer, GenesisYm2612, GenesisPsg, Z80Cpu*, pads, the Fm*/Psg* synthesizers and
-   GenesisAudioRenderer); everything about one game is removed on the way in. Each device is tested without a
-   window: VDP frames compared as pixels, sound compared as samples.
-6. Host, done 2026-12-07 (without save state slots), common to every game, a new project GenesisRecompiler.Host: SDL2 by P/Invoke for window, audio and
-   pads, key and controller bindings in a settings file, save state slots, frame timing at 60 Hz NTSC / 50 Hz
-   PAL from the ROM header. Copied from an earlier project (Sdl, SdlAudioDevice, AudioOutput, InputBindings,
-   InputNames, InputSettingsFile, StateSlots, ApplicationControls). Screens drawn
-   for one game (its settings pictures, its font) stay in that game.
-7. Command line, built 2026-12-07 (the picture comparison below is still open): rom.bin in, a C# project out, playable. The generated project is stand-alone:
-   the recompiled routines, a small Program that hands them to the Host, and its own copy of the Runtime and Host
-   sources (embedded in the command line tool), so it builds and plays with nothing else around it. The ROM is not copied into the project: data (graphics,
-   music) is read from the player's own rom.bin at start, checked by its checksum. `dotnet run` plays.
-   Proof: the generated project builds in a test, and a headless run of N frames gives the same VDP picture
-   as the reference interpreter running the same ROM.
-8. Parity, done 2026-12-07: a large game recompiled by this tool plays like its earlier hand-made port (local check).
-9. A second game: a free homebrew ROM kept in fixtures/ as a test (the six example games play, done 2026-12-11: resources.history/task.examples-play.txt; end to end in tests.e2e/).
-10. Readability: goto to if/while/return (by control-flow analysis, provably the same program), then naming from
-   an input file (address -> name), then typed views of RAM. Each step is checked by running the old and new
-   output side by side.
-11. Picture from resources (VDP seams and graphics extraction done 2026-12-11, resources.history/task.vdp-behind-interfaces.txt and task.graphics-extraction.txt; SceneRenderer done 2026-12-11, resources.history/task.scene-renderer.txt; loading graphics back done 2026-12-12, resources.history/task.png-loading-and-named-video.txt; the chip model removed and typed video calls done 2026-12-12, resources.history/task.csharp-without-the-vdp.txt; drawing past the hardware limits in true colour open): the VDP shrinks to a port adapter; a video scene (palettes, tiles,
-   planes, sprites, scroll) is drawn instead of raw VRAM; every upload remembers its origin, is extracted to
-   PNG and text files, and the game draws from those files, past the hardware limits when they are true colour.
-12. Sound resources: DAC samples as WAV, music as editable register logs, the Z80 sound driver recompiled.
+1. Routine discovery without Ghidra    Working, coverage open
+   RoutineDiscovery follows vectors, branches, calls, switches and code copied to RAM. See howto.discovery.txt.
+   For each missed indirect target, reproduce the control flow in a hand-assembled program and prove the
+   target and return path. Keep game-specific addresses out of the recompiler.
+
+2. Routine writer    Done 2026-12-07
+   One C# method per routine with labels and calls. Hand-assembled programs end in the same registers and
+   memory when recompiled and when run by the reference interpreter.
+
+3. Return fallback    Done 2026-12-07
+   A dispatcher resumes execution after stack tricks, pushed addresses followed by RTS and task switches.
+   Hand-assembled programs cover each case.
+
+4. 68000 instruction and exception coverage    Active
+   First, require all 100 sampled MOVEP, ABCD, SBCD and NBCD cases to match. See current.task.txt.
+   Next, cover exception entry and return, trap and CHK behavior, line A and F exceptions, privilege
+   violations, trace, division by zero, odd addresses, RESET and STOP. Separate cases the writer cannot
+   emit from those the runtime refuses. Check registers, stack frames, status, PC and memory against vectors.
+   Track missing routine targets under step 1.
+
+5. Shared Genesis runtime    Working since 2026-12-07
+   Generated games share a runtime design for video, audio, Z80 execution, controllers and SRAM.
+   Compare frames as pixels and audio as samples. Steps 11 and 12 describe the current implementations.
+
+6. SDL2 host    Working, save-state slots open
+   Window, sound, keyboard and controller bindings, SRAM saves and PAL or NTSC timing work.
+   Save-state slots still need capture and restore checks covering the complete running machine.
+
+7. Stand-alone C# projects and releases    Working
+   The CLI emits routines, Program.cs and copies of Runtime and Host. The game checks the player's ROM
+   checksum and reads data from it at startup. Generated sources compile in the project writer tests.
+   command.release.sh includes rom.bin when present, graphics, layouts, palettes, WAVs, Z80 assembly and
+   their indexes. Check both an initial release and an incremental edit. Screenshots stay local.
+
+8. Parity with an earlier hand-made port    Done 2026-12-07
+   A large recompiled game played like its earlier port in a local comparison.
+
+9. Free example games    Done 2026-12-11, ongoing regression checks
+   Six games from ../recompiler-genesis-examples/resources.roms play through the scripted checks.
+   tests.e2e/compare-examples.sh checks the recompiled game against the interpreter every frame and
+   reports independent emulator differences separately. tests.e2e/run-examples.sh checks screenshots.
+   With --resources it also compares screenshots and PCM after loading unchanged assets.
+   See resources.history/task.examples-play.txt.
+
+10. Readable generated C#    Open
+    Recover if, while and return where control flow permits. Retain labels for unresolved cases.
+    Then support names from an address map and typed views of RAM. Compare old and new output side by side.
+
+11. Picture from resources    Indexed PNGs working, true color open
+    GenesisVdp was removed. Typed video calls and VideoPortAdapter feed VideoMemory. SceneRenderer draws
+    the video scene. --extract and F12 export indexed tiles, layouts and palettes. Edited PNGs replace the
+    displayed pixels while the game retains its own video memory. See howto.change-png-resource.txt.
+    Next, support true-color artwork and test transparency, priority, flips and effects alongside indexed art.
+    History in resources.history/
+      task.vdp-behind-interfaces.txt         task.graphics-extraction.txt
+      task.scene-renderer.txt                task.png-loading-and-named-video.txt
+      task.csharp-without-the-vdp.txt
+
+12. Sound resources    Channel WAVs and editable Z80 assembly working, song editing open
+    C# synthesizes FM and PSG audio. SoundPortAdapter handles the remaining port protocol and timers.
+    SDL plays the stereo mix. Z80Cpu runs uploaded programs. The host can export observed programs as
+    assembly and assemble matching replacements at launch. See howto.change-wav-resource.txt and
+    howto.change-z80-resource.txt.
+
+    Next, trace a driver's accepted play and stop commands, timed register writes and channel ownership.
+    Test a song through loops, fades, interruptions and overlapping effects. Prove an unedited replay
+    preserves register timing and PCM, then change one song and verify unrelated effects still play.
+    Keep live synthesis where playback depends on game state. Translation of Z80 drivers to C# remains open.
+    See resources.history/task.sound-resources.txt and resources.history/recommendation.sound-implementation.txt.
