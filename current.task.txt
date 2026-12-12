@@ -26,4 +26,7 @@ PROGRESS
   All 40 TRAP and TRAPV samples match. User stack switching, frame contents, handler changes to
   saved status and both TRAPV paths verified. All 134 tests passed.
   All 20 RTE samples match, including privilege violations and odd target frames. Verified retry
-  and trace delivery in generated programs. All 139 tests passed. Next, user-mode interrupts.
+  and trace delivery in generated programs. All 139 tests passed.
+  Interrupt entry now shares the supervisor stack switch and exception frame. Both single and
+  repeated interrupts preserve user memory, including a nested TRAP. All 141 tests passed.
+  Next, verify the per-vector outcomes and the two six-game runs.

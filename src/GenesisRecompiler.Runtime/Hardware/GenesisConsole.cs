@@ -11,8 +11,7 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices, IRec
     public const int MasterCyclesPerLine = 3420;
     private const int MasterCyclesPerInstruction = 56;
     private const int SoundCyclesDivider = 15;
-    private const int VerticalInterruptVector = 30;
-    private const int HorizontalInterruptVector = 28;
+    private const int InterruptVectorBase = 24;
     private readonly byte[] rom;
     private readonly RecompiledMachine machine;
     private readonly IRecompiledProgram program;
@@ -249,17 +248,9 @@ public sealed class GenesisConsole : IRecompiledMemory, IRecompiledDevices, IRec
     private void TakeInterrupt(RecompiledMachine executing, uint address, int level)
     {
         Acknowledge();
-        var status = executing.Status;
-        executing.PushLong(address);
-        executing.PushWord(status);
-        executing.Status = (ushort)((status & 0xF8FF) | 0x2000 | (level << 8));
-        var vector = VerticalInterruptVector;
-        if (level == 4)
-        {
-            vector = HorizontalInterruptVector;
-        }
-
-        program.Call(BinaryPrimitives.ReadUInt32BigEndian(rom.AsSpan(vector * 4)) & 0xFFFFFF);
+        var handler = executing.EnterException(InterruptVectorBase + level, address);
+        executing.Status = (ushort)((executing.Status & 0xF8FF) | (level << 8));
+        program.Call(handler & 0xFFFFFF);
         executing.RequireReturn(address);
     }
 

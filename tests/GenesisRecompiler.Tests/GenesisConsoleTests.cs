@@ -45,6 +45,58 @@ public sealed class GenesisConsoleTests
     }
 
     [Test]
+    public void first_user_interrupt_should_leave_user_memory_untouched_even_when_the_handler_traps()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x00, 0x00FFFE00)
+            .Long(0x04, 0x200)
+            .Long(0x78, 0x300)
+            .Long(0x80, 0x320)
+            .Words(0x200, 0x33FC, 0x8164, 0x00C0, 0x0004, 0x207C, 0x00FF, 0x1000, 0x4E60)
+            .Words(0x210, 0x46FC, 0x0015, 0x60FE)
+            .Words(0x300, 0x4E40, 0x220F, 0x4E73)
+            .Words(0x320, 0x200F, 0x4E73);
+
+        // Act
+        var console = new ConsoleProgram().RunFrames(rom.Bytes, 2);
+
+        // Assert
+        console.Machine.DataRegisters[0].Should().Be(0xFFFDF4u);
+        console.Machine.DataRegisters[1].Should().Be(0xFFFDFAu);
+        console.Bus.Ram.Skip(0x0FF4).Take(12).Should().OnlyContain(value => value == 0);
+        console.Machine.AddressRegisters[7].Should().Be(0xFF1000u);
+        console.Machine.UserStackPointer.Should().Be(0xFFFE00u);
+    }
+
+    [Test]
+    public void vertical_interrupt_should_stack_user_state_on_the_supervisor_stack_and_restore_both_pointers()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(0x00, 0x00FFFE00)
+            .Long(0x04, 0x200)
+            .Long(0x78, 0x300)
+            .Words(0x200, 0x33FC, 0x8164, 0x00C0, 0x0004, 0x207C, 0x00FF, 0x1000, 0x4E60)
+            .Words(0x210, 0x46FC, 0x0015, 0x60FE)
+            .Words(0x300, 0x40C0, 0x220F, 0x3417, 0x262F, 0x0002, 0x5284, 0x4E73);
+
+        // Act
+        var console = new ConsoleProgram().RunFrames(rom.Bytes, 3);
+
+        // Assert
+        console.Machine.DataRegisters[0].Should().Be(0x2615u);
+        console.Machine.DataRegisters[1].Should().Be(0xFFFDFAu);
+        console.Machine.DataRegisters[2].Should().Be(0x0015u);
+        console.Machine.DataRegisters[3].Should().Be(0x214u);
+        console.Machine.DataRegisters[4].Should().Be(2u);
+        console.Bus.Ram.Skip(0x0FFA).Take(6).Should().OnlyContain(value => value == 0);
+        console.Machine.Status.Should().Be(0x0015);
+        console.Machine.AddressRegisters[7].Should().Be(0xFF1000u);
+        console.Machine.UserStackPointer.Should().Be(0xFFFE00u);
+    }
+
+    [Test]
     public void genesis_console_should_read_pressed_buttons_through_the_controller_port()
     {
         // Arrange
