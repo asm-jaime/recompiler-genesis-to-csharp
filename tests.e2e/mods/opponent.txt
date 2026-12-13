@@ -1,0 +1,6 @@
+wait 90
+press start 6 6
+shot choice
+wait 4
+shot next
+wait 52

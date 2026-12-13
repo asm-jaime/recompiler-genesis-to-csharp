@@ -1,0 +1,9 @@
+wait 90
+press a 6 24
+press up 20 2
+shot before
+wait 18
+shot held
+press down 36 12
+shot chase
+wait 12

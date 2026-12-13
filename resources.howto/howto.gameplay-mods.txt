@@ -1,0 +1,70 @@
+HOW TO TRY A PLAYER TWO MOD
+----------------------------
+
+This is a local experiment. Only the projects prepared by tests.e2e/mods/demo.py have the loader.
+The normal recompiler and the example repository stay unchanged.
+
+Run the checks
+  From the recompiler root, with .NET 10, Python 3.9+ and the sibling recompiler-genesis-examples
+  repository, choose a fresh output path outside both repositories.
+
+    out=$(mktemp -d)/games
+    python3 tests.e2e/mods/demo.py "$out"
+
+  The script builds two DLLs separately from the games, then generates Rally (Pong), Arena (Tank Battle)
+  and Rematch (Pong again). It checks the known free ROM revisions before preparing each project.
+  Each gets a local rom.bin. Script mode starts from power-on without reading or writing SRAM.
+  The patched copies of GameHost use the same input function in the SDL window and in --script.
+
+  Compare Rally/before, held, updated, unapproved, disabled and removed. Look at frame 159 for movement
+  and frames 304 and 320 for contact and the return. In Arena look at frames 161 and 209. In Rematch
+  compare computer and changed at frame 103, then read computer.log and changed.log.
+
+  Each frames.txt line records the completed frame, both actual pad masks in decimal, a SHA-256 of the
+  state, then Pong ball row, ball column, left and right paddle rows, left score, and Tank Battle first
+  and second tank rows. Only read the columns for that game. Input chosen after frame N applies to N+1.
+  To repeat one reference check without running any mod code, use
+
+    dotnet tests.e2e/mods/Replay/bin/Release/net10.0/Replay.dll "$out/Rally/rom.bin" "$out/Rally/updated/frames.txt"
+
+Play with the bot
+  Rematch keeps the working package under bin/Release/net10.0/mods. Use the Follow SHA256 printed by
+  the script for the DLL built from the reviewed local source. SDL2 must be available. From the same shell
+
+    cd "$out/Rematch"
+    GENESIS_PAD2_SHA256=PASTE_APPROVED_HASH_HERE dotnet bin/Release/net10.0/Rematch.dll
+
+  Choose two players with A (Z on the default keyboard). Move with the arrow keys.
+  Windowed saves stay beside this copy of rom.bin. To run without DLLs, leave GENESIS_PAD2_SHA256 unset.
+  To bypass the mod and resource edits together, run
+
+    dotnet bin/Release/net10.0/Rematch.dll --original
+
+  A DLL runs with your permissions. Review code or get its digest from a trusted source independently
+  of the download. A digest copied from an unknown package establishes no trust. The prototype pins
+  only the DLL. Review the JSON as well. It is editable input to that code. There is no sandbox,
+  recovery from a faulty callback, automatic update service or hot reload.
+
+Build a replacement
+  From the recompiler root
+
+    dotnet build -c Release tests.e2e/mods/Follow
+    sha256sum tests.e2e/mods/Follow/bin/Release/net10.0/Follow.dll
+
+  Put that assembly under the name pad2.dll and tests.e2e/mods/pad2.json beside it under mods/ next to
+  the game DLL. Approve the new digest when starting the next process. Remove pad2.dll to restore normal
+  input. The demo also builds Hold, a fixed Up press at boundaries 141 through 158 for the supplied scripts.
+
+  pad2.json declares genesis.player-two/1 and a profiles object keyed by lowercase ROM SHA-1. Each value
+  is the mod's own string. Follow reads two hexadecimal byte offsets in 64 KiB work RAM and a decimal
+  centre offset. Both fields are aligned big-endian words. It compares the target row with its own row
+  plus the offset. Hold ignores the profile contents. Both share the same manifest.
+
+  The host checks approval against the exact bytes it loads, checks contract and ROM before loading,
+  then checks the public entry signature before construction. The .NET 10 library supplies one public
+  PlayerTwoV1(string profile) constructor and an instance method string Choose(ReadOnlySpan<byte> ram).
+  One call per frame returns Up, Down or None. Only the Genesis adapter translates these to pad bits.
+  A missing mod, unsupported version, unknown ROM, invalid assembly or rejected profile leaves pad two idle.
+  ReadOnlySpan expresses the intended access. Trusted native or managed code can exceed that boundary.
+
+For results, limitations and the proposed package model see resources.history/task.gameplay-mods.txt.

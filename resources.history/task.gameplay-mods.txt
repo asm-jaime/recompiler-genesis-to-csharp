@@ -1,0 +1,144 @@
+TASK  Discover which gameplay mods can work across recompiled games
+STATUS  Done. Feasibility study. See RESULTS below and resources.howto/howto.gameplay-mods.txt.
+
+WHAT PLAYERS SHOULD GET
+  Build a game once. Put a trusted mod in mods/ beside the executable and start the game.
+  A human plays as player one and a bot takes player two in a game that supports it.
+  Replace the mod with an improved version and the next launch uses it. Remove the mod
+  and the original controls return. None of these operations should require a rebuild.
+
+  Can the same mod run unchanged in a second game? Can a mod also change how an enemy
+  chooses its next action? Find the smallest shared capability each result requires and
+  show exactly where knowledge of one game becomes necessary.
+
+FIRST EXPERIMENT   Control player two
+  GenesisConsole.SetButtons already accepts two pads. GameHost sends GenesisButtons.None
+  for the second pad in both windowed play and RunScript. Start at that frame boundary.
+  Use a small local prototype and a separately built mod. Keep player one's input intact.
+
+  Pick a free homebrew game and first prove that it reads the second pad in the chosen
+  mode. If none does, use a hand-assembled two-pad program and record that limitation.
+  Show a visible response to known inputs. Then try a simple bot that observes the game
+  and chooses between two actions. Replay two situations where it should choose differently.
+  Report input delivery, a reactive decision and successful play as separate results.
+
+  Try the same mod binary in a second program, one program at a time. Record what works
+  unchanged, what needs a game profile and what requires new code. A controller alone
+  cannot add a second playable character to a single-player game.
+
+SECOND EXPERIMENT   Change one enemy decision
+  Trace one decision from an observed state change to its readers and writers. Use a
+  free example or a small test program with two possible actions. Check the prediction
+  against a replay before calling a field a target, health value or action.
+  Try changing just that choice while the game still moves and draws the character.
+  Show which facts a boss mod would need for another game or ROM revision. If the state
+  or decision cannot be located reliably, record the missing evidence and stop there.
+
+WHAT CAN BE SHARED
+  Keep mod loading and frame input independent of analysis passes and generated names.
+  Keep console button mapping in the console implementation and game facts in the mod
+  or its profile. Derive the smallest public interface from the experiments.
+  Check how the same mod can bind to two standalone builds and survive regeneration.
+  ProjectWriter ships copies of Host and Runtime. Explain separately how a compatible
+  mod update reaches an existing binary and when a host change requires a new build.
+  Include a path for games built before mod support existed.
+
+CHECKS
+  Use named tests first for code changes. Run the full suite. Keep game runs outside
+  the repository and use the same starting state and player-one script for each replay.
+  Compare no mod, enabled, updated and removed. Check the game binary stays unchanged,
+  the new version takes effect on restart and removal restores the original replay.
+  Compare unmodified runs with the reference. For a controller mod, replay the actual
+  buttons sent to both pads to separate input changes from execution differences.
+  Use isolated saves. Treat DLLs as executable code. Show how to start with mods disabled
+  and how to skip incompatible or untrusted mods before executing them.
+
+DELIVERABLE
+  Leave a reproducible demonstration and a short recommendation. For each capability
+  list the observed result, what can ship with every game, what the mod author must
+  supply and what remains unproven. Include the commands and the smallest next change
+  worth shipping. Decide whether to proceed with input, behaviour changes, both or neither.
+
+  Deferred work is in resources.history/task.mcp.txt.
+
+RESULTS
+  Proceed with input. Keep behaviour changes experimental. The smallest shipping change is an optional
+  versioned player-two callback shared by windowed and scripted play, with explicit trust, ROM profiles,
+  an off switch and a record of both pads. Leave player one, controller port mapping and saves with the host.
+  The experiment is confined to tests.e2e/mods. Reproduce from the root with
+
+    dotnet test --project tests/GenesisRecompiler.Tests
+    python3 tests.e2e/mods/demo.py "$(mktemp -d)/games"
+
+Input delivery
+  A at boundary 91 selects two players. In Pong, code at $991E reads the second controller state.
+  Bits 0 and 1 select subtract or add two and the stores at $992A and $993A update $FF0086.
+  Holding Up at boundaries 141..158 moved the right paddle from tile row 11 to 3 by frame 159.
+  The left stayed at 7 in both runs. In Tank Battle the blue tank moved from 12 to 11 by frame 161.
+  Frame 159 alone missed the tank during a redraw. Pad two cannot create a second character.
+
+Reaction and play
+  Same Follow.dll and pad2.json in both games. The host knows neither layout. The author supplies
+  a verified ROM identity, word offsets, units and the policy. Both games use tile rows increasing down.
+  Pong uses ball Y $FF0080 and right paddle top $FF0086, centre offset 2. Frame 96 showed 12 vs 11+2
+  and frame 97 got Up. Frame 152 showed 4 vs 1+2 and frame 153 got Down. Player one's script returned
+  the initial serve. With Follow, ball X ($FF0082) went 35, 37, 33 at frames 296, 304, 320. Without it
+  the ball passed the paddle, $8CAC incremented $FF0088 and the game served again. The bot returned
+  one shot. No win or long game was tested.
+  Tank Battle uses the green tank Y $FF0A0A and blue tank Y $FF0A16, offset 0. Both reached 10 at
+  frame 161 and 13 at 209. Without the bot the second stayed at 12. Following one axis worked.
+  Navigation, firing, survival and victory need further evidence and new policy code.
+
+One opponent choice
+  In Pong Start selects the computer. Track the changing right paddle row at $FF0086 back from the draw
+  reads (including $830C) to its stores. $87D6 writes ball Y. $8754 and $875A load ball Y and paddle Y
+  into D0 and D1. $8760 tests $FF008A for two-player mode. On the computer path $876C..$876E form
+  A0 = ball Y - 2. Signed word compares at $8770 and $877C drive the +1 store at $8776 or -1 at $8782,
+  followed by clamps to 1..20. Prediction checked before intervention with the unmodified replay
+  and interpreter. At frame 96 ball 12 and paddle 11 predict 10 at frame 100. At 152 ball 4 and
+  paddle 1 predict 2 at 156. Both matched the logged operands, executed writes and displayed movement.
+
+  Rematch contains a test-only source probe at the unique $8770 instruction, gated by ROM revision,
+  completed frame 99, target 10 and paddle 11. PONG_CHANGE_CHOICE=1 changes A0 once to 12. Same input,
+  equal through frame 99, then the game stores 12 via $8776 instead of 10 via $8782. The picture differs
+  at 103. The next normal choice moves back to 11 at 104. No paddle, ball or video memory was patched.
+  This required preparing a new build with a probe. It does not establish general method replacement.
+  A boss hook needs the revision, exact decision site and phase, actor identity, state ownership, units,
+  legal actions, live registers and side effects, plus replays for each branch and the original fallback.
+  No shared boss interface, health field or automatic retargeting was demonstrated.
+
+Checks
+  177 tests passed. For each build the no-mod, fixed and reactive runs matched the reference on every
+  frame with the recorded pad pairs. 3 x 328 Pong + 3 x 221 Tank Battle + 159 single-player Pong = 1806.
+  Compared RAM, VRAM, CRAM, VSRAM, video registers, width, RGB and ordered port writes. The intentionally
+  changed opponent run was compared to its control, excluded from equivalence. No independent hardware
+  timing claim. Unapproved update, --original and removal reproduced all baseline PNGs, WAV and frame log
+  byte for byte. Player one matched throughout. Game DLL hashes stayed fixed across restarts. Regenerated
+  Pong under another assembly name reproduced the updated run byte for byte. SDL window smoke check
+  under Xvfb with simulated Z and Down moved the green paddle while the blue paddle tracked the ball.
+  No physical controller or live save interoperability check.
+
+Package direction
+  Let the game publish versioned extension points and let a mod declare the ones it consumes.
+  The working mod binds through .NET library types only. Referencing a generated game class or inheriting
+  its Host types would tie the mod to one assembly. The only implemented contract is genesis.player-two/1.
+  The following package rules are proposals.
+
+  * A package declares its identity, version, supported ROM revisions, required contracts and payloads.
+    Resolve and validate the whole package before activating any part. If two packages replace the same
+    resource or decision, report the conflict and require a choice. Keep original behaviour on rejection.
+  * Data-only packages can reuse existing matchers for indexed PNG uploads, channel WAV keys and Z80
+    program uploads. Verify layout and original identity. A sound event, sampled clip, FM instrument,
+    Z80 driver and synthesizer are distinct targets. A WAV replaces rendered channel audio. Z80 assembly
+    changes the uploaded driver. Instrument edits need a proven parameter source. Replacing synthesis
+    itself needs a renderer contract with timing and state tests. No combined resource loader was tested.
+  * For code plus data, bind a declared decision to a typed callback and its own validated table together.
+    For example, a paddle policy could take ball and paddle rows and return a desired row from its table.
+    Let the game do movement and drawing. A replacement routine must specify inputs, outputs, preserved
+    state and continuation. Avoid using generated C# method names as durable identifiers. Prove each
+    game-specific binding by replay and disable it on unknown revisions.
+  * Compatible DLL or profile changes need only a restart and approval of any new executable hash.
+    ProjectWriter copies Host and Runtime. An old executable cannot gain the loader by acquiring a mods
+    folder. Regenerate or port the host change into its source and rebuild once, preserving local changes,
+    ROM, resources and saves separately. Keep mods outside generated output and reinstall on release.
+    New hooks or incompatible host contracts require a new build. No change to analysis passes is needed.
