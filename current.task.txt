@@ -1,0 +1,10 @@
+TASK  Define the MCP and skill work for the Genesis recompiler
+STATUS  Fresh start. The user has new information.
+
+  Start with starting.point.txt and the user's latest message. If the new information
+  is missing, ask for it before proposing a design or beginning implementation.
+  Use it to agree on the goal, first deliverable and checks.
+
+  Previous proposals are archived in resources.history/task.mcp.txt and
+  resources.history/task.skill.txt. They are background only.
+  The completed mod loader is recorded in resources.history/task.mod-loader.txt.

@@ -1,0 +1,10 @@
+TASK  Load independently built mods in generated games
+STATUS  Done. Commit 15a25f0.
+
+  Generated games load approved DLLs and ROM profiles for player two and sprite colors.
+  The base game and the skin were built and deployed separately. The user confirmed it works.
+  The Windows comparison reproduced the unmodified screenshots with mods disabled and
+  preserved the game binary hashes and audio. All 180 tests passed.
+
+  See resources.howto/howto.gameplay-mods.txt for the contracts and installation.
+  The earlier feasibility study is in resources.history/task.gameplay-mods.txt.
