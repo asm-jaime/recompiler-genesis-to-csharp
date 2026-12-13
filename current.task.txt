@@ -1,49 +1,62 @@
-TASK  Teach a coding agent to use and extend the Genesis recompiler
-STATUS  Planned. Start with a repository skill.
+TASK  Discover which gameplay mods can work across recompiled games
+STATUS  Active. Feasibility study.
 
-GOAL
-  Someone with a local checkout and a ROM should be able to ask an agent to recompile one
-  game, locate the code behind a change, make a small mod and show how it was verified.
-  A contributor should also be able to ask for an improvement to the recompiler itself.
+WHAT PLAYERS SHOULD GET
+  Build a game once. Put a trusted mod in mods/ beside the executable and start the game.
+  A human plays as player one and a bot takes player two in a game that supports it.
+  Replace the mod with an improved version and the next launch uses it. Remove the mod
+  and the original controls return. None of these operations should require a rebuild.
 
-FIRST DELIVERABLE
-  Add .agents/skills/genesis-recompiler/SKILL.md with a name, description and short workflow.
-  Use the existing CLI and how-to files. Keep commands relative to the checkout. Document
-  invocation in README.md and explain how to use the skill from a separate generated project.
-  Keep AI integration outside Recompiler.Core, the Genesis passes and the generated runtime.
+  Can the same mod run unchanged in a second game? Can a mod also change how an enemy
+  chooses its next action? Find the smallest shared capability each result requires and
+  show exactly where knowledge of one game becomes necessary.
 
-WORKFLOWS
-  1. Recompile one supplied ROM into a fresh directory. Build the project and report paths,
-     routine counts and data groups. Distinguish a successful build from a verified run.
-  2. For a game mod, follow a data field to its readers and writers, including SharedOperations.
-     Show the evidence for any inferred meaning. Keep changes to one game in its project.
-     Use editable resources for artwork or sound when appropriate. Preserve edits as a patch
-     or separate files before regeneration. Leave the original ROM and saves intact.
-  3. For a recompiler change, find the responsible stage. Start with a failing named test,
-     make the smallest general change and run the suite. For a new readability pass, compare
-     baseline, isolated and combined output against the reference. Keep game facts out of src/.
+FIRST EXPERIMENT   Control player two
+  GenesisConsole.SetButtons already accepts two pads. GameHost sends GenesisButtons.None
+  for the second pad in both windowed play and RunScript. Start at that frame boundary.
+  Use a small local prototype and a separately built mod. Keep player one's input intact.
+
+  Pick a free homebrew game and first prove that it reads the second pad in the chosen
+  mode. If none does, use a hand-assembled two-pad program and record that limitation.
+  Show a visible response to known inputs. Then try a simple bot that observes the game
+  and chooses between two actions. Replay two situations where it should choose differently.
+  Report input delivery, a reactive decision and successful play as separate results.
+
+  Try the same mod binary in a second program, one program at a time. Record what works
+  unchanged, what needs a game profile and what requires new code. A controller alone
+  cannot add a second playable character to a single-player game.
+
+SECOND EXPERIMENT   Change one enemy decision
+  Trace one decision from an observed state change to its readers and writers. Use a
+  free example or a small test program with two possible actions. Check the prediction
+  against a replay before calling a field a target, health value or action.
+  Try changing just that choice while the game still moves and draws the character.
+  Show which facts a boss mod would need for another game or ROM revision. If the state
+  or decision cannot be located reliably, record the missing evidence and stop there.
+
+WHAT CAN BE SHARED
+  Keep mod loading and frame input independent of analysis passes and generated names.
+  Keep console button mapping in the console implementation and game facts in the mod
+  or its profile. Derive the smallest public interface from the experiments.
+  Check how the same mod can bind to two standalone builds and survive regeneration.
+  ProjectWriter ships copies of Host and Runtime. Explain separately how a compatible
+  mod update reaches an existing binary and when a host change requires a new build.
+  Include a path for games built before mod support existed.
 
 CHECKS
-  Validate the skill and try it from a clean session without this conversation. Use free
-  homebrew Pong in a temporary directory outside the repository, one ROM at a time.
-  Ask the agent to generate and build the game, show one data field and the method using it,
-  then make one reversible visible edit. Replay the same input before and after, confirm the
-  intended difference and restore the baseline. Check that regeneration preserves the edit
-  or that the saved patch reapplies cleanly. Keep the existing screenshot baselines intact.
-  Try a contributor request in a disposable checkout. Verify that the agent changes the
-  intended stage, runs the named test and suite, and leaves the generated game untouched.
+  Use named tests first for code changes. Run the full suite. Keep game runs outside
+  the repository and use the same starting state and player-one script for each replay.
+  Compare no mod, enabled, updated and removed. Check the game binary stays unchanged,
+  the new version takes effect on restart and removal restores the original replay.
+  Compare unmodified runs with the reference. For a controller mod, replay the actual
+  buttons sent to both pads to separate input changes from execution differences.
+  Use isolated saves. Treat DLLs as executable code. Show how to start with mods disabled
+  and how to skip incompatible or untrusted mods before executing them.
 
-MCP FOLLOW-UP
-  Record where the skill and CLI fell short. If other clients need structured queries,
-  propose a separate local Model Context Protocol adapter. Start with one read-only lookup
-  from a field to routine entries and access sites using the existing analysis. Compare its
-  results with DataMap before adding more tools. Server implementation is a separate task.
+DELIVERABLE
+  Leave a reproducible demonstration and a short recommendation. For each capability
+  list the observed result, what can ship with every game, what the mod author must
+  supply and what remains unproven. Include the commands and the smallest next change
+  worth shipping. Decide whether to proceed with input, behaviour changes, both or neither.
 
-REFERENCES
-  starting.point.txt
-  resources.howto/howto.readable-output.txt
-  resources.howto/howto.change-png-resource.txt
-  resources.howto/howto.change-wav-resource.txt
-  resources.howto/howto.change-z80-resource.txt
-  resources.howto/howto.write-tests.txt
-  Previous work is complete in resources.history/task.pointer-loops-and-pipeline.txt.
+  Deferred work is in resources.history/task.mcp.txt.
