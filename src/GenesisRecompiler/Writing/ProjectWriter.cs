@@ -4,7 +4,12 @@ using GenesisRecompiler.Discovery;
 
 namespace GenesisRecompiler.Writing;
 
-public sealed record WrittenProject(string ProjectFile, string Name, string Title, int Routines, IReadOnlyList<string> Files);
+public sealed record WrittenProject(string ProjectFile, string Name, string Title, int Routines, IReadOnlyList<string> Files)
+{
+    public int DataGroups { get; init; }
+    public int GroupedRoutines { get; init; }
+    public int SharedRoutines { get; init; }
+}
 
 public sealed class ProjectWriter
 {
@@ -16,17 +21,23 @@ public sealed class ProjectWriter
     public WrittenProject Write(byte[] rom, string outputFolder, string? name, IReadOnlyDictionary<string, string> supportFiles)
     {
         var map = new RoutineDiscovery().Discover(rom);
+        var data = new DataDiscovery().Discover(map);
+        var sources = new RoutineWriter().WriteFiles(map, ProgramClass, data);
         var title = Title(rom);
         var projectName = name ?? ProjectName(title);
         var files = new Dictionary<string, string>
         {
-            [$"{projectName}.csproj"] = ProjectFile(),
+            [$"{projectName}.csproj"] = ProjectFile(sources.Keys),
             ["Program.cs"] = ProgramFile(title, Convert.ToHexStringLower(SHA1.HashData(rom))),
-            [$"Recompiled/{ProgramClass}.cs"] = new RoutineWriter().Write(map, ProgramClass),
             ["Usings.cs"] = UsingsFile(),
             ["Directory.Build.props"] = "<Project>\n</Project>\n",
             [".gitignore"] = "bin/\nobj/\nartifacts/\n*.bin\n*.sram\ncrash.txt\ninput.settings\ncommand.release.settings\nresources/\n",
         };
+        foreach (var (path, content) in sources)
+        {
+            files[$"Recompiled/{path}"] = content;
+        }
+
         foreach (var (path, content) in new ProjectCommands(projectName, title).Files())
         {
             files[path] = content;
@@ -48,7 +59,12 @@ public sealed class ProjectWriter
             }
         }
 
-        return new WrittenProject(Path.Combine(outputFolder, $"{projectName}.csproj"), projectName, title, map.Routines.Count, files.Keys.Order().ToList());
+        return new WrittenProject(Path.Combine(outputFolder, $"{projectName}.csproj"), projectName, title, map.Routines.Count, files.Keys.Order().ToList())
+        {
+            DataGroups = data.Groups.Count,
+            GroupedRoutines = data.GroupsByRoutine.Count,
+            SharedRoutines = data.GroupsByRoutine.Values.Count(groups => groups.Length > 1)
+        };
     }
 
     private string Title(byte[] rom)
@@ -92,9 +108,11 @@ public sealed class ProjectWriter
         return builder.ToString();
     }
 
-    private string ProjectFile()
+    private string ProjectFile(IEnumerable<string> sources)
     {
-        return """
+        var generated = sources.Where(path => path.Contains('/')).Order(StringComparer.Ordinal)
+            .Select(path => $"<Compile Include=\"Recompiled/{path}\" />");
+        return $$"""
             <Project Sdk="Microsoft.NET.Sdk">
 
               <PropertyGroup>
@@ -107,6 +125,11 @@ public sealed class ProjectWriter
                 <ServerGarbageCollection>false</ServerGarbageCollection>
                 <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
               </PropertyGroup>
+
+              <ItemGroup>
+                <Compile Remove="Recompiled/Data/*.cs;Recompiled/Behaviour/*.cs" />
+                {{string.Join("\n    ", generated)}}
+              </ItemGroup>
 
             </Project>
 

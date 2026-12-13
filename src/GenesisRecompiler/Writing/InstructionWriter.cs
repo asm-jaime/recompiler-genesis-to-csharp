@@ -26,7 +26,7 @@ public sealed class RecompilerGap(Instruction instruction, string reason)
     public Instruction Instruction => instruction;
 }
 
-public sealed class InstructionWriter(string machine)
+public sealed class InstructionWriter(string machine, IReadOnlyDictionary<Operand, string>? locations = null)
 {
     private const uint DataPort = 0xC00000;
     private readonly VideoPortNames videoPorts = new();
@@ -428,6 +428,11 @@ public sealed class InstructionWriter(string machine)
 
     private string Location(Operand operand, OperandSize size)
     {
+        if (locations is not null && locations.TryGetValue(operand, out var location))
+        {
+            return location;
+        }
+
         return operand.Mode switch
         {
             AddressingMode.DataRegister => $"{machine}.Data({operand.Register})",

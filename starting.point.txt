@@ -20,9 +20,11 @@ How it works
   Discovery   RoutineDiscovery: ROM bytes in, RoutineMap out (routines, instructions, calls, unresolved jumps,
               code copied into RAM). Entries come from vectors, calls, branches, register-loaded and table
               jumps, pushed addresses, a pointer scan and code after routines (resources.howto/howto.discovery.txt).
-  Writer      InstructionWriter turns one instruction into C# against GenesisRecompiler.Runtime; RoutineWriter
-              turns a RoutineMap into one class, one method per routine with labels, goto, calls and a
-              Call(target) dispatcher.
+  Data        DataDiscovery reads a RoutineMap and groups fixed work RAM fields and indexed RAM and ROM records.
+              DataMap links the groups to the routine entries that use them (howto.readable-output.txt).
+  Writer      InstructionWriter turns each instruction into C# against GenesisRecompiler.Runtime.
+              DataWriter emits typed views over the original memory. RoutineWriter places each routine once,
+              in a behaviour class or in RecompiledProgram alongside the Call(target) dispatcher.
   Returns     A callee returning somewhere else (caller's caller, pushed address, stack switch) continues
               through Run/Resume at recompiled resume points. Code copied from ROM into RAM runs as its ROM
               routine while the RAM bytes equal the ROM bytes.
@@ -53,7 +55,7 @@ How it works
               assemble resources/z80/program-NNN.asm.txt (howto.change-z80-resource.txt). Z80Cpu runs the result.
   Host        SDL2 window, sound and pads, input settings, button scripts that run windowless and write PNGs.
   Project     genesis-recompile ROM_FILE OUTPUT_FOLDER [NAME] writes a stand-alone C# project: the recompiled
-              class, Program.cs, its own copy of the Runtime and Host sources, play and release commands. The ROM
+              classes, Program.cs, its own copy of the Runtime and Host sources, play and release commands. The ROM
               is not copied: the game reads the player's rom.bin at start and checks its SHA-1.
   Proof       The reference interpreter (reference/) is proven by the SingleStepTests vectors. Each sampled
               vector is written as C#, compiled in memory, run, and must equal the vector or refuse by name.
@@ -63,7 +65,7 @@ How it works
 
 Layout
   src/GenesisRecompiler/                   Decoding/ (InstructionDecoder), Discovery/ (RoutineDiscovery),
-                                           Writing/ (InstructionWriter, RoutineWriter, ProjectWriter)
+                                           Writing/ (InstructionWriter, DataWriter, RoutineWriter, ProjectWriter)
   src/GenesisRecompiler.Runtime/           RecompiledMachine, GenesisMemory, IRecompiledMemory, Hardware/, Video/
   src/GenesisRecompiler.Host/              SDL2 window, sound, pads, button scripts (GameHost)
   src/GenesisRecompiler.Cli/               genesis-recompile: ROM in, stand-alone project out

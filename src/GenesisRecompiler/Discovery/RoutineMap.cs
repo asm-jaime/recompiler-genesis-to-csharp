@@ -25,9 +25,11 @@ public sealed record Routine(uint Entry, EntrySource Source, IReadOnlyList<Instr
 
 public sealed record RamCopy(uint RamAddress, uint RomAddress, uint Length);
 
-public sealed class RoutineMap(IReadOnlyList<Routine> routines, IReadOnlyList<UnresolvedJump> unresolvedJumps, IReadOnlyList<RamCopy> ramCopies)
+public sealed class RoutineMap(IReadOnlyList<Routine> routines, IReadOnlyList<UnresolvedJump> unresolvedJumps, IReadOnlyList<RamCopy> ramCopies, uint romLength = 0)
 {
     private readonly Dictionary<uint, Routine> routinesByEntry = routines.ToDictionary(routine => routine.Entry);
+
+    public uint RomLength => romLength;
 
     public IReadOnlyList<Routine> Routines => routines;
 

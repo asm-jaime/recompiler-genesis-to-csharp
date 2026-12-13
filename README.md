@@ -18,6 +18,10 @@ Generate a standalone project with your own ROM.
     dotnet run --project src/GenesisRecompiler.Cli -- GAME.bin OUT
     dotnet run -c Release --project OUT -- GAME.bin
 
+Look in `OUT/Recompiled/Data/` for typed views over RAM fields and table records. The recompiler groups
+related routines in `OUT/Recompiled/Behaviour/`. Unassigned routines stay in `RecompiledProgram.cs`.
+The [readable output guide](resources.howto/howto.readable-output.txt) explains the grouping rules and limits.
+
 Press F12 to save the graphics and channel sounds used so far to `resources/` next to the ROM.
 Edit the [indexed PNGs](resources.howto/howto.change-png-resource.txt) or
 [mono PCM16 WAVs](resources.howto/howto.change-wav-resource.txt), then restart to use the edits.

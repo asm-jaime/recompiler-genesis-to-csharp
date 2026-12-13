@@ -20,5 +20,6 @@ if (args.Length == 3)
 
 var project = new ProjectWriter().Write(File.ReadAllBytes(args[0]), args[1], name, new EmbeddedSources().Read());
 Console.WriteLine($"{project.Title}: {project.Routines} routines, {project.Files.Count} files, {project.ProjectFile} ({clock.Elapsed.TotalSeconds:F1} s)");
+Console.WriteLine($"{project.DataGroups} data groups, {project.GroupedRoutines} grouped routines including {project.SharedRoutines} shared");
 Console.WriteLine($"play: dotnet run -c Release --project \"{args[1]}\" -- \"{Path.GetFullPath(args[0])}\"");
 return 0;

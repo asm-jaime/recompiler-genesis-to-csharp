@@ -1,0 +1,25 @@
+TASK  Discover data and split generated behaviour
+STATUS  Done. Roadmap step 10, first pass.
+
+  Use decoded instructions alone to find related storage and group routines. Generate views over
+  existing memory. Preserve the machine's instruction order, addresses, dispatch and resume paths.
+
+PROGRESS
+  DataDiscovery groups fixed RAM operands by width, proximity and distinct routine uses.
+  TableDiscovery recognises short indexed address calculations returning through D0. It requires
+  a caller that uses a field within the inferred step. DataMap links each routine to its groups.
+  ProjectWriter emits typed views in Recompiled/Data and operation classes in Recompiled/Behaviour.
+  A routine using several groups goes in SharedOperations. Unassigned routines stay in RecompiledProgram.
+  The CLI reports the number of groups and linked routines. See howto.readable-output.txt.
+
+CHECKS
+  154 unit tests passed. Hand-assembled programs cover aliases and shared instruction sites, typed
+  edits, cross-group calls, table access through a live register, control-flow joins and regeneration.
+  Pong generated 11 groups and 8 behaviour classes. Of 130 entry points, 39 used a group, 11 of those
+  used several. The standalone project built and the scripted screenshots matched the baseline.
+  All 1,011 frames matched the reference processor. Independent emulator differences were unchanged.
+  The full comparison report matched the report from 1908ae8 byte for byte.
+
+LIMITS
+  Grouping infers access relationships. It does not establish semantic names or ownership.
+  Inline indexed addressing and pointers crossing general calls need more evidence.

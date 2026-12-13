@@ -3,7 +3,7 @@ ROADMAP
 
 Next work
   Continue step 4 with 68000 exception handling.
-  Continue compatibility work on unresolved control flow before restructuring generated C# in step 10.
+  Continue compatibility work on unresolved control flow before restructuring branches in step 10.
   Steps 11 and 12 already deliver editable resources. Their remaining work is listed below.
 
 1. Routine discovery without Ghidra    Working, coverage open
@@ -53,9 +53,11 @@ Next work
    With --resources it also compares screenshots and PCM after loading unchanged assets.
    See resources.history/task.examples-play.txt.
 
-10. Readable generated C#    Open
+10. Readable generated C#    Data and behaviour grouping working, coverage open
+    DataDiscovery groups fixed RAM fields and some indexed RAM and ROM records. The writer emits typed
+    views and separates routines by the groups they use. See howto.readable-output.txt.
     Recover if, while and return where control flow permits. Retain labels for unresolved cases.
-    Then support names from an address map and typed views of RAM. Compare old and new output side by side.
+    Support names from an address map. Compare old and new output side by side.
 
 11. Picture from resources    Indexed PNGs working, true color open
     GenesisVdp was removed. Typed video calls and VideoPortAdapter feed VideoMemory. SceneRenderer draws

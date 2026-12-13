@@ -10,28 +10,57 @@ public sealed class RoutineWriter
     private const string StatementIndent = "        ";
     private const int TableRowLength = 12;
 
-    private readonly InstructionWriter instructionWriter = new("machine");
+    private const string Imports = "using System;\nusing GenesisRecompiler.Runtime;\nusing GenesisRecompiler.Runtime.Video;\n\n";
 
     public string Write(RoutineMap map, string className)
     {
+        return Imports + string.Join("\n", Sources(map, className, new DataDiscovery().Discover(map)).Values);
+    }
+
+    public IReadOnlyDictionary<string, string> WriteFiles(RoutineMap map, string className, DataMap? data = null)
+    {
+        return Sources(map, className, data ?? new DataDiscovery().Discover(map)).ToDictionary(file => file.Key, file => Imports + file.Value);
+    }
+
+    private Dictionary<string, string> Sources(RoutineMap map, string className, DataMap dataMap)
+    {
+        var data = new DataWriter(dataMap);
+        var files = data.Views.ToDictionary(view => $"Data/{view.Key}.cs", view => view.Value);
         var entries = map.Entries.ToHashSet();
         var source = new StringBuilder();
-        source.Append("using System;\nusing GenesisRecompiler.Runtime;\nusing GenesisRecompiler.Runtime.Video;\n\n");
-        source.Append($"public sealed class {className}(RecompiledMachine machine) : IRecompiledProgram\n{{\n");
+        source.Append($"public sealed class {className} : IRecompiledProgram\n{{\n");
+        data.WriteConstructor(source, className);
         var resumePoints = map.Routines.ToDictionary(routine => routine.Entry, ResumePoints);
         WriteRun(source);
         source.Append('\n');
         WriteResume(source, map, resumePoints);
         source.Append('\n');
-        WriteDispatcher(source, map);
-        foreach (var routine in map.Routines)
+        WriteDispatcher(source, map, data);
+        foreach (var group in map.Routines.GroupBy(routine => data.Behaviour(routine.Entry)))
         {
-            source.Append('\n');
-            WriteRoutine(source, routine, entries, resumePoints[routine.Entry]);
+            var destination = source;
+            if (group.Key is not null)
+            {
+                destination = new StringBuilder();
+                destination.Append($"public sealed class {group.Key}({className} program, RecompiledMachine machine)\n{{\n");
+            }
+
+            foreach (var routine in group)
+            {
+                destination.Append('\n');
+                WriteRoutine(destination, routine, entries, resumePoints[routine.Entry], data);
+            }
+
+            if (group.Key is not null)
+            {
+                destination.Append("}\n");
+                files.Add($"Behaviour/{group.Key}.cs", destination.ToString());
+            }
         }
 
         source.Append("}\n");
-        return source.ToString();
+        files.Add($"{className}.cs", source.ToString());
+        return files;
     }
 
     private SortedSet<uint> ResumePoints(Routine routine)
@@ -103,21 +132,21 @@ public sealed class RoutineWriter
         source.Append($"{MethodIndent}];\n\n");
     }
 
-    private void WriteDispatcher(StringBuilder source, RoutineMap map)
+    private void WriteDispatcher(StringBuilder source, RoutineMap map, DataWriter data)
     {
         source.Append($"{MethodIndent}public void Call(uint target)\n{MethodIndent}{{\n");
         source.Append($"{StatementIndent}switch (target & 0xFFFFFF)\n{StatementIndent}{{\n");
         foreach (var entry in map.Entries)
         {
             source.Append($"{StatementIndent}    case 0x{entry:X}:\n");
-            source.Append($"{StatementIndent}        Routine{entry:X6}();\n");
+            source.Append($"{StatementIndent}        {data.Method(entry)}();\n");
             source.Append($"{StatementIndent}        return;\n");
         }
 
         foreach (var copy in map.RamCopies)
         {
             source.Append($"{StatementIndent}    case 0x{copy.RamAddress:X} when machine.HoldsCopy(0x{copy.RamAddress:X}, 0x{copy.RomAddress:X}, 0x{copy.Length:X}):\n");
-            source.Append($"{StatementIndent}        Routine{copy.RomAddress:X6}();\n");
+            source.Append($"{StatementIndent}        {data.Method(copy.RomAddress)}();\n");
             source.Append($"{StatementIndent}        return;\n");
         }
 
@@ -126,19 +155,28 @@ public sealed class RoutineWriter
         source.Append($"{MethodIndent}}}\n");
     }
 
-    private void WriteRoutine(StringBuilder source, Routine routine, IReadOnlySet<uint> entries, SortedSet<uint> resumePoints)
+    private void WriteRoutine(StringBuilder source, Routine routine, IReadOnlySet<uint> entries, SortedSet<uint> resumePoints, DataWriter data)
     {
         var addresses = routine.Instructions.Select(instruction => instruction.Address).ToHashSet();
         var labels = new SortedSet<uint>(routine.JumpTargets.Where(addresses.Contains));
-        var transfer = new RoutineTransfer(addresses, entries, labels);
+        var prefix = "";
+        var program = "this";
+        if (data.Behaviour(routine.Entry) is not null)
+        {
+            prefix = "program.";
+            program = "program";
+        }
+
+        var instructions = new InstructionWriter("machine", data.Locations(routine.Entry));
+        var transfer = new RoutineTransfer(addresses, entries, labels, data.Method, prefix);
         var startsBelowEntry = routine.Instructions.Count > 0 && routine.Instructions[0].Address != routine.Entry;
         if (startsBelowEntry)
         {
             labels.Add(routine.Entry);
         }
 
-        CollectLabels(routine, transfer);
-        var body = WriteInstructions(routine, transfer, new HashSet<uint>(labels.Concat(resumePoints)));
+        WriteInstructions(routine, transfer, new HashSet<uint>(), instructions, program);
+        var body = WriteInstructions(routine, transfer, new HashSet<uint>(labels.Concat(resumePoints)), instructions, program);
         WriteSignature(source, routine, resumePoints, labels, transfer);
         if (startsBelowEntry)
         {
@@ -206,12 +244,8 @@ public sealed class RoutineWriter
         return $"Resume{address:X6}";
     }
 
-    private void CollectLabels(Routine routine, RoutineTransfer transfer)
-    {
-        WriteInstructions(routine, transfer, new HashSet<uint>());
-    }
-
-    private List<List<string>> WriteInstructions(Routine routine, RoutineTransfer transfer, IReadOnlySet<uint> joins)
+    private List<List<string>> WriteInstructions(Routine routine, RoutineTransfer transfer, IReadOnlySet<uint> joins,
+        InstructionWriter instructions, string program)
     {
         var body = new List<List<string>>();
         var registers = new AddressRegisterValues();
@@ -224,8 +258,8 @@ public sealed class RoutineWriter
             }
 
             transfer.Following = Following(routine, index);
-            var statements = new List<string> { $"machine.Instruction(0x{instruction.Address:X}, this);" };
-            statements.AddRange(Statements(instruction, transfer, registers));
+            var statements = new List<string> { $"machine.Instruction(0x{instruction.Address:X}, {program});" };
+            statements.AddRange(Statements(instruction, transfer, registers, instructions));
             body.Add(statements);
             registers.Update(instruction, LoadedAddress(instruction));
         }
@@ -258,7 +292,7 @@ public sealed class RoutineWriter
         return null;
     }
 
-    private IReadOnlyList<string> Statements(Instruction instruction, RoutineTransfer transfer, AddressRegisterValues registers)
+    private IReadOnlyList<string> Statements(Instruction instruction, RoutineTransfer transfer, AddressRegisterValues registers, InstructionWriter instructionWriter)
     {
         try
         {

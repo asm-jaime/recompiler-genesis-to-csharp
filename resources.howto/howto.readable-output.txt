@@ -1,17 +1,46 @@
-HOW THE OUTPUT BECOMES READABLE
--------------------------------
+READING THE GENERATED C#
+------------------------
 
-Today one instruction becomes one call on RecompiledMachine, for example
-  machine.Move(RecompiledSize.Word, machine.Absolute(0xFF0678), machine.Data(0));
-That is exact but not readable. Readability comes in layers; each layer must leave behaviour unchanged, proven by
-running the program before and after the change on the same states.
+Run genesis-recompile as usual. The CLI reports data groups and the number of routine entries linked
+to them. The shared count is included in the grouped count. Discovery uses only the decoded program.
+It needs no gameplay recording, address list or game-specific names.
 
-1. Control flow: build the control-flow graph of a routine and write loops and conditions as while/if/return
-   instead of labels and goto. Pure transformation of the same graph; no model or guess involved.
-2. Names from input: a names file (address -> routine or variable name, type) written by a person or another
-   tool. The recompiler never hard-codes names of one game.
-3. Typed state: RAM fields named in the names file become properties (Gold instead of the bytes at FF0678).
-4. Idioms: recognise common 68000 patterns (copy loops, clears, table lookups) and write them as plain C#.
-   Each pattern has a test proving the idiom equals the instruction sequence it replaces.
+Recompiled/Data/
+  Ram1000.cs groups related fixed addresses. Word02 is a ushort at byte offset 2 from the group start.
+  Reading and setting it goes through RecompiledMachine, so all memory aliases see changes immediately.
+  Byte and Long fields use byte and uint. Signedness and meaning remain unknown.
+  Table4000.cs exposes records through Entry(index). Stride gives the byte step between entries.
+  RomTable000300.cs exposes read-only records. The code does not infer a table length.
 
-Cheaper models may do naming and idiom work later, because every change is checked by running both versions.
+Recompiled/Behaviour/
+  Ram1000Operations.cs contains routines observed using that group alone among detected groups.
+  SharedOperations.cs contains routines linked to multiple groups. A group may have only shared users.
+  RecompiledProgram.cs in the parent folder dispatches calls, handles resumption and keeps unassigned routines.
+  Each entry has one method. Different entry points can still reach some of the same instructions.
+
+How to read an instruction
+  machine.Move(RecompiledSize.Word, program.Ram1000.Word02Location, machine.Data(0));
+  The location refers to the same memory as the typed Word02 property. The machine still handles the
+  read, write and flags in instruction order. An indexed access uses Table4000.At(machine.AddressRegisters[0])
+  to preserve the actual address even if the inferred layout is wrong. Entry(index) is for human use.
+
+How the grouping works
+  DataDiscovery records absolute RAM operands and excludes overlapping widths and conflicting aliases.
+  Fields within four bytes of one another can join a group when at least two routines touch all fields
+  at distinct instruction sites. The intersection must retain at least half of the smaller routine set.
+  A group needs two fields and evidence of both reading and writing. These are readability heuristics.
+  Shared buffers and temporary storage can qualify. Group membership does not prove ownership or lifetime.
+
+  TableDiscovery recognises short straight-line routines returning base plus a scaled index in D0.
+  A multiply by a constant or a left shift supplies the step. Direct callers must copy the result into
+  an address register and access an unambiguous field within the step. Calls and control-flow joins end
+  tracking. Other pointer arithmetic, inline indexing and unknown layouts retain their machine operations.
+
+Editing and regenerating
+  Save edits separately before regenerating. The writer replaces files with matching names.
+  The project compiles only current generated files in Data/ and Behaviour/. Older files can remain on
+  disk. Keep additional hand-written files outside these two generated directories.
+
+Further readability work
+  Recover loops and conditions, allow names from input, then simplify common instruction sequences.
+  Check registers, flags and memory against the reference interpreter after each change.

@@ -1,4 +1,4 @@
 STATUS  No active task.
 
-Last completed task in resources.history/task.chk-and-region.txt.
+Last completed task in resources.history/task.data-and-behaviour.txt.
 See resources.howto/howto.roadmap.txt for remaining work.
