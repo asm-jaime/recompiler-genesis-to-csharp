@@ -1,4 +1,49 @@
-STATUS  No active task.
+TASK  Teach a coding agent to use and extend the Genesis recompiler
+STATUS  Planned. Start with a repository skill.
 
-Last completed task in resources.history/task.pointer-loops-and-pipeline.txt.
-See resources.howto/howto.roadmap.txt for remaining work.
+GOAL
+  Someone with a local checkout and a ROM should be able to ask an agent to recompile one
+  game, locate the code behind a change, make a small mod and show how it was verified.
+  A contributor should also be able to ask for an improvement to the recompiler itself.
+
+FIRST DELIVERABLE
+  Add .agents/skills/genesis-recompiler/SKILL.md with a name, description and short workflow.
+  Use the existing CLI and how-to files. Keep commands relative to the checkout. Document
+  invocation in README.md and explain how to use the skill from a separate generated project.
+  Keep AI integration outside Recompiler.Core, the Genesis passes and the generated runtime.
+
+WORKFLOWS
+  1. Recompile one supplied ROM into a fresh directory. Build the project and report paths,
+     routine counts and data groups. Distinguish a successful build from a verified run.
+  2. For a game mod, follow a data field to its readers and writers, including SharedOperations.
+     Show the evidence for any inferred meaning. Keep changes to one game in its project.
+     Use editable resources for artwork or sound when appropriate. Preserve edits as a patch
+     or separate files before regeneration. Leave the original ROM and saves intact.
+  3. For a recompiler change, find the responsible stage. Start with a failing named test,
+     make the smallest general change and run the suite. For a new readability pass, compare
+     baseline, isolated and combined output against the reference. Keep game facts out of src/.
+
+CHECKS
+  Validate the skill and try it from a clean session without this conversation. Use free
+  homebrew Pong in a temporary directory outside the repository, one ROM at a time.
+  Ask the agent to generate and build the game, show one data field and the method using it,
+  then make one reversible visible edit. Replay the same input before and after, confirm the
+  intended difference and restore the baseline. Check that regeneration preserves the edit
+  or that the saved patch reapplies cleanly. Keep the existing screenshot baselines intact.
+  Try a contributor request in a disposable checkout. Verify that the agent changes the
+  intended stage, runs the named test and suite, and leaves the generated game untouched.
+
+MCP FOLLOW-UP
+  Record where the skill and CLI fell short. If other clients need structured queries,
+  propose a separate local Model Context Protocol adapter. Start with one read-only lookup
+  from a field to routine entries and access sites using the existing analysis. Compare its
+  results with DataMap before adding more tools. Server implementation is a separate task.
+
+REFERENCES
+  starting.point.txt
+  resources.howto/howto.readable-output.txt
+  resources.howto/howto.change-png-resource.txt
+  resources.howto/howto.change-wav-resource.txt
+  resources.howto/howto.change-z80-resource.txt
+  resources.howto/howto.write-tests.txt
+  Previous work is complete in resources.history/task.pointer-loops-and-pipeline.txt.
