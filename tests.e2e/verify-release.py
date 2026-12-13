@@ -87,7 +87,7 @@ if __name__ == "__main__":
         raise RuntimeError("Run without Python optimization")
     folder = Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory() as temporary:
-        directory = Path(temporary)
+        directory = Path(temporary).resolve()
         installed_skill = release_should_contain_two_runtimes_and_one_portable_skill(folder, directory)
         installer_should_refuse_modified_archives_before_installing(folder, installed_skill, directory)
         installed_cli_should_generate_build_and_run_without_a_checkout(folder, installed_skill, directory)
