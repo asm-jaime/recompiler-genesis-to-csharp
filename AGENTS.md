@@ -34,7 +34,3 @@ fixtures/m68000/samples.json.bin  20 vectors from each of the 127 SingleStepTest
 - No static classes, methods or properties: use instances. Static stays only for constants, where C# or the
   test framework requires it, and for members that create their own type.
 - Match the style of the file you edit.
-
-## Commits
-
-End commit messages with: Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
