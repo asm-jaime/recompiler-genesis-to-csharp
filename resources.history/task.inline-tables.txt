@@ -1,0 +1,23 @@
+TASK  Discover inline table access
+STATUS  Done. Roadmap step 10.
+
+  Follow base addresses and scaled indexes statically inside a routine. Preserve the effective
+  address and operand width in generated code. Keep unknown layouts on the ordinary machine path.
+
+PROGRESS
+  TableRegisters recognises address and data register copies, constant multiplication, shifts and
+  doubling. TableDiscovery uses the same analysis for returned pointers and inline calculations.
+  ROM candidates are checked against the code claims from routine discovery. The writer uses the
+  live register values and counts the displacement once. See howto.readable-output.txt.
+
+CHECKS
+  All 159 tests passed. New cases cover signed word and full long indexes, address addition,
+  copied pointers, conflicting strides, clobbered registers, devices and overlapping code.
+  Pong generated 19 data groups and 10 behaviour classes. Of 130 entries, 44 used a group and
+  14 used several. The standalone build and scripted screenshot baseline passed. All 1,011 frames
+  matched the reference. The comparison report including independent emulator differences matched
+  the report from 68025f9 byte for byte.
+
+LIMITS
+  A table may have only one observed lookup. No inference of lifetime, semantics or length.
+  Pointer walks through loops and control tables need further analysis.

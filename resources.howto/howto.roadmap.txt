@@ -54,8 +54,9 @@ Next work
    See resources.history/task.examples-play.txt.
 
 10. Readable generated C#    Data and behaviour grouping working, coverage open
-    DataDiscovery groups fixed RAM fields and some indexed RAM and ROM records. The writer emits typed
-    views and separates routines by the groups they use. See howto.readable-output.txt.
+    DataDiscovery groups fixed RAM fields and indexed records from inline calculations and helper returns.
+    The writer emits typed views and separates routines by the groups they use. See howto.readable-output.txt.
+    Investigate pointers stepped through bounded loops and distinguish control tables from state.
     Recover if, while and return where control flow permits. Retain labels for unresolved cases.
     Support names from an address map. Compare old and new output side by side.
 

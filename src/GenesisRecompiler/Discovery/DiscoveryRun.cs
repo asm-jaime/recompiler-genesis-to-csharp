@@ -52,7 +52,7 @@ public sealed class DiscoveryRun
         ScanAfterRoutines();
         var ordered = routines.Values.OrderBy(routine => routine.Entry).ToList();
         var jumps = unresolved.Distinct().OrderBy(jump => jump.Address).ThenBy(jump => jump.Routine).ToList();
-        return new RoutineMap(ordered, jumps, RamCopies(), rom.Length);
+        return new RoutineMap(ordered, jumps, RamCopies(), rom.Length, claims);
     }
 
     private List<RamCopy> RamCopies()

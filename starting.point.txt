@@ -21,6 +21,7 @@ How it works
               code copied into RAM). Entries come from vectors, calls, branches, register-loaded and table
               jumps, pushed addresses, a pointer scan and code after routines (resources.howto/howto.discovery.txt).
   Data        DataDiscovery reads a RoutineMap and groups fixed work RAM fields and indexed RAM and ROM records.
+              TableDiscovery follows scaled indexes in inline code and short helpers returning pointers.
               DataMap links the groups to the routine entries that use them (howto.readable-output.txt).
   Writer      InstructionWriter turns each instruction into C# against GenesisRecompiler.Runtime.
               DataWriter emits typed views over the original memory. RoutineWriter places each routine once,

@@ -37,7 +37,7 @@ public sealed class DataWriter
                     var view = $"program.{name}";
                     if (group.Stride > 0)
                     {
-                        view += $".At(machine.AddressRegisters[{access.Operand.Register}])";
+                        view += $".At({RecordAddress(access.Operand)})";
                     }
 
                     operands[access.Operand] = $"{view}.{field.Size}{field.Offset:X2}Location";
@@ -53,6 +53,17 @@ public sealed class DataWriter
                 _ => "SharedOperations"
             };
         }
+    }
+
+    private string RecordAddress(Operand operand)
+    {
+        var longIndex = operand.LongIndex.ToString().ToLowerInvariant();
+        return operand.Mode switch
+        {
+            AddressingMode.Indexed => $"machine.Indexed({operand.Register}, 0, {operand.IndexRegister}, {longIndex}).Address",
+            AddressingMode.ProgramIndexed => $"machine.ProgramIndexed(0x{operand.Value & RomImage.AddressMask:X}, {operand.IndexRegister}, {longIndex}).Address",
+            _ => $"machine.AddressRegisters[{operand.Register}]"
+        };
     }
 
     public IReadOnlyDictionary<string, string> Views => views;

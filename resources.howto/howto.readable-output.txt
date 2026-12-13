@@ -23,6 +23,9 @@ How to read an instruction
   The location refers to the same memory as the typed Word02 property. The machine still handles the
   read, write and flags in instruction order. An indexed access uses Table4000.At(machine.AddressRegisters[0])
   to preserve the actual address even if the inferred layout is wrong. Entry(index) is for human use.
+  For an inline access, Table4000.At(machine.Indexed(1, 0, 2, false).Address).Word02Location uses
+  the live base in A1 and the signed low word of D2. Word02Location supplies the displacement of 2.
+  With a PC-relative index, ProgramIndexed already includes the displacement in its base.
 
 How the grouping works
   DataDiscovery records absolute RAM operands and excludes overlapping widths and conflicting aliases.
@@ -31,10 +34,16 @@ How the grouping works
   A group needs two fields and evidence of both reading and writing. These are readability heuristics.
   Shared buffers and temporary storage can qualify. Group membership does not prove ownership or lifetime.
 
-  TableDiscovery recognises short straight-line routines returning base plus a scaled index in D0.
-  A multiply by a constant or a left shift supplies the step. Direct callers must copy the result into
-  an address register and access an unambiguous field within the step. Calls and control-flow joins end
-  tracking. Other pointer arithmetic, inline indexing and unknown layouts retain their machine operations.
+  TableDiscovery recognises short routines returning a record pointer in D0 and code that calculates
+  the address inline. TableRegisters follows constant bases, long pointer copies and indexes scaled
+  by a constant multiply, left shift or doubling. It recognises direct indexed operands, PC-relative
+  lookups and a scaled index added to an address register. A word-only scale needs a word index.
+
+  An unambiguous field within the step is enough to generate a view. A single lookup can therefore
+  produce a class, including for a table of jump offsets. A class name describes the access pattern
+  and gives no guarantee of game state. Conflicting strides, overlapping fields and ROM records that
+  start on or cover decoded code are excluded. Calls and control-flow joins end register tracking.
+  Code walking a pointer through a loop can still use ordinary machine operations.
 
 Editing and regenerating
   Save edits separately before regenerating. The writer replaces files with matching names.

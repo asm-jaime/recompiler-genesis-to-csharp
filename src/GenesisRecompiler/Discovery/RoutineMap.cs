@@ -25,7 +25,8 @@ public sealed record Routine(uint Entry, EntrySource Source, IReadOnlyList<Instr
 
 public sealed record RamCopy(uint RamAddress, uint RomAddress, uint Length);
 
-public sealed class RoutineMap(IReadOnlyList<Routine> routines, IReadOnlyList<UnresolvedJump> unresolvedJumps, IReadOnlyList<RamCopy> ramCopies, uint romLength = 0)
+public sealed class RoutineMap(IReadOnlyList<Routine> routines, IReadOnlyList<UnresolvedJump> unresolvedJumps,
+    IReadOnlyList<RamCopy> ramCopies, uint romLength = 0, CodeClaims? claims = null)
 {
     private readonly Dictionary<uint, Routine> routinesByEntry = routines.ToDictionary(routine => routine.Entry);
 
@@ -38,6 +39,16 @@ public sealed class RoutineMap(IReadOnlyList<Routine> routines, IReadOnlyList<Un
     public IReadOnlyList<UnresolvedJump> UnresolvedJumps => unresolvedJumps;
 
     public IReadOnlyList<RamCopy> RamCopies => ramCopies;
+
+    public bool IsCode(uint address)
+    {
+        if (claims is not null)
+        {
+            return claims.IsCode(address);
+        }
+
+        return routines.Any(routine => routine.Instructions.Any(instruction => address >= instruction.Address && address < instruction.Next));
+    }
 
     public Routine Routine(uint entry)
     {

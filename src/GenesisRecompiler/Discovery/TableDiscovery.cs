@@ -8,107 +8,79 @@ public sealed class TableDiscovery
 
     public IEnumerable<DataGroup> Discover(RoutineMap map)
     {
-        var accessors = new Dictionary<uint, Table>();
+        var accessors = new Dictionary<uint, TableAddress>();
         foreach (var routine in map.Routines)
         {
-            if (ReturnedTable(routine.Instructions) is { } table && (table.Address >= RomImage.WorkRamStart ||
-                table.Address >= RomImage.CodeStart && table.Address + table.Stride <= map.RomLength))
+            if (ReturnedTable(routine.Instructions) is { } table && InMemory(map, table))
             {
                 accessors.Add(routine.Entry, table);
             }
         }
 
-        if (accessors.Count == 0)
-        {
-            yield break;
-        }
-
         var uses = new List<TableUse>();
-        foreach (var routine in map.Routines.Where(routine => routine.Calls.Any(accessors.ContainsKey)))
+        foreach (var routine in map.Routines)
         {
             Collect(routine, accessors, uses);
         }
 
-        foreach (var group in accessors.GroupBy(pair => pair.Value.Address).OrderBy(group => group.Key))
+        var helpers = accessors.ToLookup(pair => pair.Value.Address);
+        foreach (var group in uses.Where(use => InMemory(map, use.Table)).GroupBy(use => use.Table.Address).OrderBy(group => group.Key))
         {
-            var table = group.First().Value;
-            if (group.Any(pair => pair.Value != table))
+            var table = group.First().Table;
+            if (group.Any(use => use.Table != table) || helpers[group.Key].Any(pair => pair.Value != table) ||
+                table.Address < RomImage.WorkRamStart && Enumerable.Range(0, table.Stride).Any(offset => map.IsCode(table.Address + (uint)offset)))
             {
                 continue;
             }
 
-            var fields = Fields(table, uses.Where(use => use.Table == table));
+            var fields = Fields(table, group);
             if (fields.Count > 0)
             {
-                yield return new DataGroup(table.Address, table.Stride, fields) { Accessors = group.Select(pair => pair.Key).ToList() };
+                yield return new DataGroup(table.Address, table.Stride, fields) { Accessors = helpers[group.Key].Select(pair => pair.Key).ToList() };
             }
         }
     }
 
-    private Table? ReturnedTable(IReadOnlyList<Instruction> instructions)
+    private bool InMemory(RoutineMap map, TableAddress table)
     {
-        if (instructions.Count is < 3 or > 32 || instructions[^1].Operation != Operation.Return ||
-            instructions.Take(instructions.Count - 1).Any(Boundary))
+        return table.Address >= RomImage.WorkRamStart ||
+            table.Address >= RomImage.CodeStart && table.Address + table.Stride <= map.RomLength;
+    }
+
+    private TableAddress? ReturnedTable(IReadOnlyList<Instruction> instructions)
+    {
+        if (instructions.Count is < 3 or > 32 || instructions[^1].Operation != Operation.Return)
         {
             return null;
         }
 
-        if (instructions[^2] is { Operation: Operation.AddImmediate or Operation.Add, Size: OperandSize.Long,
-            Source: { Mode: AddressingMode.Immediate } basis, Destination: { Mode: AddressingMode.DataRegister, Register: 0 } }
-            && Scale(instructions[^3]) is int stride)
+        var registers = new TableRegisters();
+        foreach (var instruction in instructions.Take(instructions.Count - 1))
         {
-            return new Table(basis.Value & RomImage.AddressMask, stride);
-        }
-
-        if (instructions.Count < 5 || instructions[^2] is not { Operation: Operation.Move, Size: OperandSize.Long,
-            Source: { Mode: AddressingMode.AddressRegister } result, Destination: { Mode: AddressingMode.DataRegister, Register: 0 } }
-            || instructions[^3] is not { Operation: Operation.AddAddress, Size: OperandSize.Long, Source: { Mode: AddressingMode.DataRegister, Register: 0 } } addition
-            || addition.Destination != result || Scale(instructions[^4]) is not int step)
-        {
-            return null;
-        }
-
-        var registers = new AddressRegisterValues();
-        foreach (var instruction in instructions.Take(instructions.Count - 4))
-        {
-            uint? address = instruction switch
+            if (Boundary(instruction))
             {
-                { Operation: Operation.MoveAddress, Size: OperandSize.Long, Source.Mode: AddressingMode.Immediate } => instruction.Source.Value,
-                { Operation: Operation.LoadEffectiveAddress } => operands.Address(instruction.Source),
-                _ => null
-            };
-            registers.Update(instruction, address);
+                return null;
+            }
+
+            registers.ForgetModifiedAddress(instruction.Source);
+            registers.ForgetModifiedAddress(instruction.Destination);
+            registers.Update(instruction);
         }
 
-        if (registers.Value(result.Register) is uint pointer)
+        if (registers.ReturnValue is { Stride: > 0 } result)
         {
-            return new Table(pointer & RomImage.AddressMask, step);
+            return result;
         }
 
         return null;
     }
 
-    private int? Scale(Instruction instruction)
-    {
-        if (instruction is not { Destination: { Mode: AddressingMode.DataRegister, Register: 0 }, Source: { Mode: AddressingMode.Immediate } source })
-        {
-            return null;
-        }
-
-        return instruction.Operation switch
-        {
-            Operation.MultiplySigned or Operation.MultiplyUnsigned when source.Value is > 0 and <= 4096 => (int)source.Value,
-            Operation.LogicalShiftLeft or Operation.ArithmeticShiftLeft when instruction.Size == OperandSize.Long => 1 << (int)source.Value,
-            _ => null
-        };
-    }
-
     private bool Boundary(Instruction instruction) => instruction.Operation is Operation.Branch or Operation.DecrementAndBranch
         or Operation.Jump or Operation.JumpToSubroutine or Operation.BranchToSubroutine or Operation.Return or Operation.ReturnAndRestore
         or Operation.ReturnFromException or Operation.Trap or Operation.TrapOnOverflow or Operation.Check or Operation.Stop
-        or Operation.Illegal or Operation.LineA or Operation.LineF;
+        or Operation.Illegal or Operation.LineA or Operation.LineF or Operation.Exchange or Operation.Link or Operation.Unlink or Operation.MoveMultiple;
 
-    private void Collect(Routine routine, Dictionary<uint, Table> accessors, List<TableUse> uses)
+    private void Collect(Routine routine, Dictionary<uint, TableAddress> accessors, List<TableUse> uses)
     {
         var joins = routine.Instructions.Where(instruction => instruction.Operation is Operation.Branch or Operation.DecrementAndBranch)
             .Select(instruction => instruction.Target & RomImage.AddressMask).Concat(routine.JumpTargets).Append(routine.Entry).ToHashSet();
@@ -120,19 +92,17 @@ public sealed class TableDiscovery
             }
         }
 
-        var registers = new Table?[8];
-        Table? returned = null;
+        var registers = new TableRegisters();
         var next = routine.Entry;
         foreach (var instruction in routine.Instructions)
         {
             if (instruction.Address != next || joins.Contains(instruction.Address))
             {
-                returned = null;
-                Array.Clear(registers);
+                registers.Reset();
             }
 
             next = instruction.Next;
-            if (Boundary(instruction) || instruction.Operation is Operation.Exchange or Operation.Link or Operation.Unlink or Operation.MoveMultiple)
+            if (Boundary(instruction))
             {
                 uint? target = instruction.Operation switch
                 {
@@ -140,49 +110,47 @@ public sealed class TableDiscovery
                     Operation.JumpToSubroutine => operands.Address(instruction.Source),
                     _ => null
                 };
-                returned = accessors.GetValueOrDefault(target ?? 0);
-                Array.Clear(registers);
+                TableAddress? returned = null;
+                if (target is uint called && accessors.TryGetValue(called, out var result))
+                {
+                    returned = result;
+                }
+
+                registers.Reset(returned);
                 continue;
             }
 
             void Observe(Operand? operand)
             {
-                if (operand is { Mode: AddressingMode.PostIncrement or AddressingMode.PreDecrement })
+                registers.ForgetModifiedAddress(operand);
+                if (operand is not { IsMemory: true } || instruction.Size == OperandSize.None ||
+                    instruction.Operation is Operation.LoadEffectiveAddress or Operation.PushEffectiveAddress or Operation.MovePeripheral)
                 {
-                    registers[operand.Register] = null;
+                    return;
                 }
 
-                if (operand is { Mode: AddressingMode.Indirect or AddressingMode.Displacement, Register: < 7, Displacement: >= 0 }
-                    && registers[operand.Register] is { } table && instruction.Size != OperandSize.None
-                    && instruction.Operation is not (Operation.LoadEffectiveAddress or Operation.PushEffectiveAddress or Operation.MovePeripheral))
+                if (registers.Location(operand) is { Stride: > 0 } table)
                 {
-                    uses.Add(new TableUse(table, instruction.Size, new DataAccess(routine.Entry, instruction, operand)));
+                    var offset = operand.Displacement;
+                    if (operand.Mode == AddressingMode.ProgramIndexed)
+                    {
+                        offset = 0;
+                    }
+
+                    uses.Add(new TableUse(table, offset, instruction.Size, new DataAccess(routine.Entry, instruction, operand)));
                 }
             }
 
             Observe(instruction.Source);
             Observe(instruction.Destination);
-            if (instruction.Destination is { Mode: AddressingMode.AddressRegister } destination)
-            {
-                registers[destination.Register] = instruction switch
-                {
-                    { Operation: Operation.MoveAddress, Size: OperandSize.Long, Source: { Mode: AddressingMode.DataRegister, Register: 0 } } => returned,
-                    { Operation: Operation.MoveAddress, Size: OperandSize.Long, Source.Mode: AddressingMode.AddressRegister } => registers[instruction.Source.Register],
-                    _ => null
-                };
-            }
-
-            if (instruction.Destination is { Mode: AddressingMode.DataRegister, Register: 0 })
-            {
-                returned = null;
-            }
+            registers.Update(instruction);
         }
     }
 
-    private List<DataField> Fields(Table table, IEnumerable<TableUse> uses)
+    private List<DataField> Fields(TableAddress table, IEnumerable<TableUse> uses)
     {
-        var candidates = uses.GroupBy(use => (use.Access.Operand.Displacement, use.Size))
-            .Select(group => new DataField(group.Key.Displacement, group.Key.Size, group.Select(use => use.Access).ToList()))
+        var candidates = uses.GroupBy(use => (use.Offset, use.Size))
+            .Select(group => new DataField(group.Key.Offset, group.Key.Size, group.Select(use => use.Access).ToList()))
             .OrderBy(field => field.Offset).ToList();
         var claims = new int[table.Stride];
         foreach (var field in candidates)
@@ -198,7 +166,5 @@ public sealed class TableDiscovery
             (table.Address >= RomImage.WorkRamStart || field.Accesses.All(access => access.Written is false))).ToList();
     }
 
-    private sealed record Table(uint Address, int Stride);
-
-    private sealed record TableUse(Table Table, OperandSize Size, DataAccess Access);
+    private sealed record TableUse(TableAddress Table, int Offset, OperandSize Size, DataAccess Access);
 }

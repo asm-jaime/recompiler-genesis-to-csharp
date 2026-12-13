@@ -7,6 +7,38 @@ namespace GenesisRecompiler.Tests;
 public sealed class DataDiscoveryTests
 {
     [Test]
+    public void inline_tables_should_exclude_rom_lookups_that_start_inside_an_instruction()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(4, 0x200)
+            .Words(0x200, 0x303C, 0x0001, 0xD040, 0x323B, 0x00FA, 0x4E75);
+
+        // Act
+        var data = new DataDiscovery().Discover(new RoutineDiscovery().Discover(rom.Bytes));
+
+        // Assert
+        data.Groups.Should().BeEmpty();
+    }
+
+    [Test]
+    public void inline_tables_should_drop_uncertain_bases_scales_and_conflicting_strides()
+    {
+        // Arrange
+        var rom = new HandAssembledRom(0x400)
+            .Long(4, 0x200)
+            .Words(0x200, 0x207C, 0x00FF, 0x4000, 0xE748, 0x3230, 0x0800, 0x7001, 0x3230, 0x0000)
+            .Words(0x212, 0xE788, 0x6602, 0x4E71, 0x3230, 0x0000, 0x207C, 0x00C0, 0x0000, 0xE788, 0x3230, 0x0000)
+            .Words(0x228, 0x207C, 0x00FF, 0x5000, 0xE788, 0x3230, 0x0000, 0x7402, 0xE58A, 0x3230, 0x2000, 0x4E75);
+
+        // Act
+        var data = new DataDiscovery().Discover(new RoutineDiscovery().Discover(rom.Bytes));
+
+        // Assert
+        data.Groups.Should().BeEmpty();
+    }
+
+    [Test]
     public void table_discovery_should_forget_a_returned_pointer_when_an_absolute_jump_can_bypass_the_call()
     {
         // Arrange
