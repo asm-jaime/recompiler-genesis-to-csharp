@@ -1,2 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Recompiler.Core/Recompiler.Core.csproj" />
+  </ItemGroup>
 </Project>

@@ -20,11 +20,14 @@ How it works
   Discovery   RoutineDiscovery: ROM bytes in, RoutineMap out (routines, instructions, calls, unresolved jumps,
               code copied into RAM). Entries come from vectors, calls, branches, register-loaded and table
               jumps, pushed addresses, a pointer scan and code after routines (resources.howto/howto.discovery.txt).
-  Data        DataDiscovery reads a RoutineMap and groups fixed work RAM fields and indexed RAM and ROM records.
-              TableDiscovery follows scaled indexes in inline code and short helpers returning pointers.
-              DataMap links the groups to the routine entries that use them (howto.readable-output.txt).
+  Pipeline    Recompiler.Core runs independent passes on the same decoded program. GenesisPipeline chooses
+              the decoder, passes and layout rules. Each pass reads RoutineMap and proposes data groups.
+  Data        FixedRamDiscovery groups fixed work RAM fields. TableDiscovery follows scaled indexes and
+              pointers returned by helpers. PointerLoopDiscovery follows pointers through counted loops.
+              DataLayouts merges compatible findings. DataMap links groups to the routines that use them.
+              See resources.howto/howto.readable-output.txt for running a single pass or the baseline.
   Writer      InstructionWriter turns each instruction into C# against GenesisRecompiler.Runtime.
-              DataWriter emits typed views over the original memory. RoutineWriter places each routine once,
+              DataWriter emits typed views over the original memory. RoutineSourceWriter places each routine once,
               in a behaviour class or in RecompiledProgram alongside the Call(target) dispatcher.
   Returns     A callee returning somewhere else (caller's caller, pushed address, stack switch) continues
               through Run/Resume at recompiled resume points. Code copied from ROM into RAM runs as its ROM
@@ -65,8 +68,10 @@ How it works
               in the same GenesisConsole (must be equal every frame) and on an independent emulator (reported).
 
 Layout
-  src/GenesisRecompiler/                   Decoding/ (InstructionDecoder), Discovery/ (RoutineDiscovery),
-                                           Writing/ (InstructionWriter, DataWriter, RoutineWriter, ProjectWriter)
+  src/Recompiler.Core/                     Console-independent pass runner and field grouping
+  src/GenesisRecompiler/                   Pipeline/ (GenesisPipeline, ProjectWriter), Decoding/ (InstructionDecoder),
+                                           Discovery/ (RoutineDiscovery, data passes and layout resolution),
+                                           Writing/ (InstructionWriter, DataWriter, RoutineSourceWriter, ProjectFiles)
   src/GenesisRecompiler.Runtime/           RecompiledMachine, GenesisMemory, IRecompiledMemory, Hardware/, Video/
   src/GenesisRecompiler.Host/              SDL2 window, sound, pads, button scripts (GameHost)
   src/GenesisRecompiler.Cli/               genesis-recompile: ROM in, stand-alone project out

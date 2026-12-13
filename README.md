@@ -20,7 +20,10 @@ Generate a standalone project with your own ROM.
 
 Look in `OUT/Recompiled/Data/` for typed views over RAM fields and table records. The recompiler groups
 related routines in `OUT/Recompiled/Behaviour/`. Unassigned routines stay in `RecompiledProgram.cs`.
-The [readable output guide](resources.howto/howto.readable-output.txt) explains the grouping rules and limits.
+
+`Recompiler.Core` runs independent analysis passes on the same decoded program. `GenesisPipeline` selects
+the passes for fixed RAM, indexed tables and counted pointer loops. The [readable output guide](resources.howto/howto.readable-output.txt)
+shows how to compare each pass with the baseline and explains the limits of automatic grouping.
 
 Press F12 to save the graphics and channel sounds used so far to `resources/` next to the ROM.
 Edit the [indexed PNGs](resources.howto/howto.change-png-resource.txt) or

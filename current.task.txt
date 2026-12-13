@@ -1,4 +1,4 @@
 STATUS  No active task.
 
-Last completed task in resources.history/task.inline-tables.txt.
+Last completed task in resources.history/task.pointer-loops-and-pipeline.txt.
 See resources.howto/howto.roadmap.txt for remaining work.

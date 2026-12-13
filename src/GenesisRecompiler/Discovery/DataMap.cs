@@ -14,17 +14,21 @@ public sealed record DataAccess(uint Entry, uint Site, Operand Operand, bool Rea
 
 public sealed record DataField(int Offset, OperandSize Size, IReadOnlyList<DataAccess> Accesses)
 {
-    public int Width => Size switch
+    public int ElementCount { get; init; } = 1;
+
+    public int Width => ElementCount * (Size switch
     {
         OperandSize.Byte => 1,
         OperandSize.Word => 2,
         OperandSize.Long => 4,
         _ => throw new InvalidOperationException("A data field needs a size")
-    };
+    });
 }
 
 public sealed record DataGroup(uint Address, int Stride, IReadOnlyList<DataField> Fields)
 {
+    internal bool FromLoop { get; init; }
+
     public IReadOnlyList<uint> Accessors { get; init; } = [];
 
     public bool ReadOnly => (Address & RomImage.AddressMask) < RomImage.WorkRamStart;

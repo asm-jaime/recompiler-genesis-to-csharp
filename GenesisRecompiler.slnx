@@ -3,6 +3,7 @@
     <Project Path="reference/GenesisRecompiler.Reference/GenesisRecompiler.Reference.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/Recompiler.Core/Recompiler.Core.csproj" />
     <Project Path="src/GenesisRecompiler.Cli/GenesisRecompiler.Cli.csproj" />
     <Project Path="src/GenesisRecompiler.Host/GenesisRecompiler.Host.csproj" />
     <Project Path="src/GenesisRecompiler.Runtime/GenesisRecompiler.Runtime.csproj" />

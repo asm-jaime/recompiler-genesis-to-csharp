@@ -1,14 +1,14 @@
 using GenesisRecompiler.Decoding;
+using Recompiler.Core;
 
 namespace GenesisRecompiler.Discovery;
 
-public sealed class DataDiscovery
+public sealed class FixedRamDiscovery : IAnalysisPass<RoutineMap, DataGroup>
 {
     private const int RamLength = 65536;
     private const int MaximumGap = 4;
-    private const int MinimumReadersOrWriters = 2;
 
-    public DataMap Discover(RoutineMap map)
+    public IEnumerable<DataGroup> Discover(RoutineMap map)
     {
         var accesses = new List<MemoryAccess>();
         foreach (var routine in map.Routines)
@@ -33,9 +33,7 @@ public sealed class DataDiscovery
             }
         }
 
-        var groups = Groups(accesses.Where(access => (access.Address & RomImage.AddressMask) >= RomImage.WorkRamStart).ToList());
-        groups.AddRange(new TableDiscovery().Discover(map));
-        return new DataMap(groups);
+        return Groups(accesses.Where(access => (access.Address & RomImage.AddressMask) >= RomImage.WorkRamStart).ToList());
     }
 
     private List<DataGroup> Groups(List<MemoryAccess> accesses)
@@ -55,50 +53,34 @@ public sealed class DataDiscovery
             }
         }
 
-        var groups = new List<DataGroup>();
-        var fields = new List<DataField>();
-        var common = new HashSet<uint>();
-        var address = 0u;
-        var end = 0u;
-        void Finish()
+        var candidates = new List<StorageField>();
+        var byAddress = new Dictionary<uint, DataField>();
+        foreach (var (address, field) in locations)
         {
-            if (fields.Count >= 2 && fields.Any(field => field.Accesses.Any(access => access.Read))
-                && fields.Any(field => field.Accesses.Any(access => access.Written)))
-            {
-                groups.Add(new DataGroup(address, 0, fields));
-            }
-        }
-
-        foreach (var location in locations)
-        {
-            var (current, field) = location;
             var start = field.Offset;
-            var width = field.Width;
-            if (start + width > RamLength || width > 1 && start % 2 != 0 || Enumerable.Range(start, width).Any(index => claims[index] != 1))
+            if (start + field.Width > RamLength || field.Width > 1 && start % 2 != 0 ||
+                Enumerable.Range(start, field.Width).Any(index => claims[index] != 1))
             {
                 continue;
             }
 
-            var entries = field.Accesses.Where(access => sharedSites.Contains(access.Site) is false).Select(access => access.Entry).ToHashSet();
-            var overlap = common.Intersect(entries).ToHashSet();
-            if (fields.Count == 0 || current - end > MaximumGap || current >> 16 != address >> 16
-                || overlap.Count < MinimumReadersOrWriters || overlap.Count * 2 < Math.Min(common.Count, entries.Count))
-            {
-                Finish();
-                address = current;
-                fields = [];
-                common = entries;
-            }
-            else
-            {
-                common = overlap;
-            }
-
-            fields.Add(field with { Offset = (int)(current - address) });
-            end = current + (uint)width;
+            var entries = field.Accesses.Where(access => sharedSites.Contains(access.Site) is false).Select(access => access.Entry).ToList();
+            candidates.Add(new StorageField(address, field.Width, entries, field.Accesses.Any(access => access.Read), field.Accesses.Any(access => access.Written)));
+            byAddress.Add(address, field);
         }
 
-        Finish();
+        var grouping = new FieldGrouping(MaximumGap);
+        var groups = new List<DataGroup>();
+        foreach (var bank in candidates.GroupBy(field => field.Address / RamLength))
+        {
+            foreach (var cluster in grouping.Group(bank))
+            {
+                var start = cluster[0].Address;
+                var fields = cluster.Select(field => byAddress[field.Address] with { Offset = (int)(field.Address - start) }).ToList();
+                groups.Add(new DataGroup(start, 0, fields));
+            }
+        }
+
         return groups;
     }
 

@@ -12,14 +12,41 @@ internal sealed class TableRegisters
 
     private readonly TableAddress?[] pointers = new TableAddress?[16];
     private readonly Scale?[] scales = new Scale?[8];
+    private readonly Instruction?[] assignments = new Instruction?[8];
     private readonly StaticOperands operands = new();
 
     public TableAddress? ReturnValue => pointers[0];
+
+    public TableAddress? Pointer(int register) => pointers[AddressRegisterStart + register];
+
+    public int? Counter(int register, OperandSize size)
+    {
+        var assignment = assignments[register];
+        if (assignment is null || assignment.Size < size)
+        {
+            return null;
+        }
+
+        var mask = size switch
+        {
+            OperandSize.Byte => 0xFFu,
+            OperandSize.Word => 0xFFFFu,
+            _ => uint.MaxValue
+        };
+        return assignment switch
+        {
+            { Operation: Operation.Clear } => 0,
+            { Operation: Operation.MoveQuick or Operation.Move, Source.Mode: AddressingMode.Immediate } =>
+                (int)(assignment.Source.Value & mask),
+            _ => null
+        };
+    }
 
     public void Reset(TableAddress? result = null)
     {
         Array.Clear(pointers);
         Array.Clear(scales);
+        Array.Clear(assignments);
         pointers[0] = result;
     }
 
@@ -66,6 +93,7 @@ internal sealed class TableRegisters
         if (destination.Mode == AddressingMode.DataRegister)
         {
             scales[index] = Scaling(instruction, index);
+            assignments[index] = instruction;
         }
 
         pointers[index] = pointer;

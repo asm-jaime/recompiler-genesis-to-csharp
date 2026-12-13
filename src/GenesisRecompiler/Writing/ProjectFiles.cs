@@ -1,28 +1,18 @@
 using System.Security.Cryptography;
 using System.Text;
-using GenesisRecompiler.Discovery;
 
 namespace GenesisRecompiler.Writing;
 
-public sealed record WrittenProject(string ProjectFile, string Name, string Title, int Routines, IReadOnlyList<string> Files)
+internal sealed class ProjectFiles
 {
-    public int DataGroups { get; init; }
-    public int GroupedRoutines { get; init; }
-    public int SharedRoutines { get; init; }
-}
-
-public sealed class ProjectWriter
-{
-    private const string ProgramClass = "RecompiledProgram";
+    public const string ProgramClass = "RecompiledProgram";
     private const int OverseasTitle = 0x150;
     private const int DomesticTitle = 0x120;
     private const int TitleLength = 48;
 
-    public WrittenProject Write(byte[] rom, string outputFolder, string? name, IReadOnlyDictionary<string, string> supportFiles)
+    public WrittenProject Write(byte[] rom, string outputFolder, string? name, IReadOnlyDictionary<string, string> supportFiles,
+        IReadOnlyDictionary<string, string> sources, int routineCount)
     {
-        var map = new RoutineDiscovery().Discover(rom);
-        var data = new DataDiscovery().Discover(map);
-        var sources = new RoutineWriter().WriteFiles(map, ProgramClass, data);
         var title = Title(rom);
         var projectName = name ?? ProjectName(title);
         var files = new Dictionary<string, string>
@@ -53,18 +43,15 @@ public sealed class ProjectWriter
             var fullPath = Path.Combine(outputFolder, path);
             Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
             File.WriteAllText(fullPath, content);
-            if (fullPath.EndsWith(".sh") && OperatingSystem.IsWindows() is false)
+            if (OperatingSystem.IsWindows() || fullPath.EndsWith(".sh") is false)
             {
-                File.SetUnixFileMode(fullPath, File.GetUnixFileMode(fullPath) | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
+                continue;
             }
+
+            File.SetUnixFileMode(fullPath, File.GetUnixFileMode(fullPath) | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
         }
 
-        return new WrittenProject(Path.Combine(outputFolder, $"{projectName}.csproj"), projectName, title, map.Routines.Count, files.Keys.Order().ToList())
-        {
-            DataGroups = data.Groups.Count,
-            GroupedRoutines = data.GroupsByRoutine.Count,
-            SharedRoutines = data.GroupsByRoutine.Values.Count(groups => groups.Length > 1)
-        };
+        return new WrittenProject(Path.Combine(outputFolder, $"{projectName}.csproj"), projectName, title, routineCount, files.Keys.Order().ToList());
     }
 
     private string Title(byte[] rom)

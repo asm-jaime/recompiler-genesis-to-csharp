@@ -5,11 +5,40 @@ Run genesis-recompile as usual. The CLI reports data groups and the number of ro
 to them. The shared count is included in the grouped count. Discovery uses only the decoded program.
 It needs no gameplay recording, address list or game-specific names.
 
+Running a pass in isolation
+  GenesisPipeline.Compile takes ROM bytes. To compare several configurations, decode once and use
+  Analyze with the same RoutineMap. An empty pass list gives the original instruction-level baseline.
+
+    var program = new RoutineDiscovery().Discover(rom);
+    var baseline = new GenesisPipeline([]).Analyze(program);
+    var loops = new GenesisPipeline([new PointerLoopDiscovery()]).Analyze(program);
+    var complete = new GenesisPipeline().Analyze(program);
+    var writer = new RoutineSourceWriter();
+    var before = writer.Write(baseline, "Game");
+    var after = writer.Write(loops, "Game");
+    var files = writer.WriteFiles(complete, "Game");
+
+  For a complete project, pass the chosen GenesisPipeline to ProjectWriter. The CLI uses all three
+  passes. RoutineWriter and DataDiscovery keep the earlier entry points for callers with a RoutineMap.
+
+Adding a pass
+  Recompiler.Core owns the pass runner and field grouping. It knows nothing about instructions, ports
+  or console address ranges. A new target supplies its own decoder, program model, passes, resolver,
+  code generator and runtime. Its field grouping can use StorageField values from that target.
+
+  Each Genesis pass implements IAnalysisPass<RoutineMap, DataGroup>. Read the decoded program without
+  changing it. Return findings with the original operand instances so the writer can identify each use.
+  Passes can share tools such as register tracking. No pass runs another or reads another pass's output.
+  Register the pass in GenesisPipeline. DataLayouts resolves conflicts before RoutineSourceWriter runs.
+  Keep tests for baseline, isolated passes, combined output and reversed order in PipelineTests.
+  Use ProgramComparison to check the generated program against the reference processor.
+
 Recompiled/Data/
   Ram1000.cs groups related fixed addresses. Word02 is a ushort at byte offset 2 from the group start.
   Reading and setting it goes through RecompiledMachine, so all memory aliases see changes immediately.
   Byte and Long fields use byte and uint. Signedness and meaning remain unknown.
   Table4000.cs exposes records through Entry(index). Stride gives the byte step between entries.
+  A byte walk inside a record exposes ByteCount and a checked indexer, for example Entry(3)[2].
   RomTable000300.cs exposes read-only records. The code does not infer a table length.
 
 Recompiled/Behaviour/
@@ -28,7 +57,7 @@ How to read an instruction
   With a PC-relative index, ProgramIndexed already includes the displacement in its base.
 
 How the grouping works
-  DataDiscovery records absolute RAM operands and excludes overlapping widths and conflicting aliases.
+  FixedRamDiscovery records absolute RAM operands and excludes overlapping widths and conflicting aliases.
   Fields within four bytes of one another can join a group when at least two routines touch all fields
   at distinct instruction sites. The intersection must retain at least half of the smaller routine set.
   A group needs two fields and evidence of both reading and writing. These are readability heuristics.
@@ -43,7 +72,16 @@ How the grouping works
   produce a class, including for a table of jump offsets. A class name describes the access pattern
   and gives no guarantee of game state. Conflicting strides, overlapping fields and ROM records that
   start on or cover decoded code are excluded. Calls and control-flow joins end register tracking.
-  Code walking a pointer through a loop can still use ordinary machine operations.
+
+  PointerLoopDiscovery recognises DBF with a known initial counter and an unsigned comparison with
+  a fixed limit and a counter incremented from zero. The distance advanced in one iteration gives the
+  record stride. A byte loop inside an indexed record keeps the outer stride and exposes only the
+  bytes it visits. For example, a five-byte walk in an eight-byte record has ByteCount 5 and Stride 8.
+  Unknown counts, conditional pointer steps and loops with other entry paths are left alone.
+
+  When a bulk fill and indexed accesses disagree, DataLayouts keeps the indexed layout. Compatible
+  fields share a view. Generated instructions still use the live address and advance the pointer once.
+  Video and sound transfers keep post-increment operands explicit. Loop branches stay in the program.
 
 Editing and regenerating
   Save edits separately before regenerating. The writer replaces files with matching names.

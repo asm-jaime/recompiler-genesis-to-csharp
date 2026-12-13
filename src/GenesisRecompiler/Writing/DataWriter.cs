@@ -35,9 +35,15 @@ public sealed class DataWriter
                     }
 
                     var view = $"program.{name}";
+                    if (field.ElementCount > 1)
+                    {
+                        operands[access.Operand] = $"{view}.ByteAt({RecordAddress(access.Operand, field)})";
+                        continue;
+                    }
+
                     if (group.Stride > 0)
                     {
-                        view += $".At({RecordAddress(access.Operand)})";
+                        view += $".At({RecordAddress(access.Operand, field)})";
                     }
 
                     operands[access.Operand] = $"{view}.{field.Size}{field.Offset:X2}Location";
@@ -55,15 +61,22 @@ public sealed class DataWriter
         }
     }
 
-    private string RecordAddress(Operand operand)
+    private string RecordAddress(Operand operand, DataField field)
     {
         var longIndex = operand.LongIndex.ToString().ToLowerInvariant();
-        return operand.Mode switch
+        var address = operand.Mode switch
         {
             AddressingMode.Indexed => $"machine.Indexed({operand.Register}, 0, {operand.IndexRegister}, {longIndex}).Address",
             AddressingMode.ProgramIndexed => $"machine.ProgramIndexed(0x{operand.Value & RomImage.AddressMask:X}, {operand.IndexRegister}, {longIndex}).Address",
+            AddressingMode.PostIncrement => $"machine.PostIncrement({operand.Register}, RecompiledSize.{field.Size}).Address",
             _ => $"machine.AddressRegisters[{operand.Register}]"
         };
+        if (operand.Mode is AddressingMode.Indirect or AddressingMode.Displacement or AddressingMode.PostIncrement && field.Offset != operand.Displacement)
+        {
+            return $"unchecked({address} - {field.Offset - operand.Displacement}u)";
+        }
+
+        return address;
     }
 
     public IReadOnlyDictionary<string, string> Views => views;
@@ -115,12 +128,23 @@ public sealed class DataWriter
             source.Append($"    public const uint Stride = {group.Stride};\n\n");
             source.Append($"    public Record Entry(uint index) => At(unchecked(0x{group.Address:X}u + index * Stride));\n\n");
             source.Append("    public Record At(uint address) => new(machine, address);\n\n");
+            if (group.Fields.Any(field => field.ElementCount > 1))
+            {
+                source.Append("    public RecompiledLocation ByteAt(uint cursor) => machine.Absolute(cursor);\n\n");
+            }
+
             source.Append("    public readonly struct Record(RecompiledMachine machine, uint address)\n    {\n");
             indent += "    ";
         }
 
         foreach (var field in group.Fields)
         {
+            if (field.ElementCount > 1)
+            {
+                WriteByteIndexer(source, field.ElementCount, group.ReadOnly);
+                continue;
+            }
+
             var type = field.Size switch
             {
                 OperandSize.Byte => "byte",
@@ -153,5 +177,22 @@ public sealed class DataWriter
 
         source.Append("}\n");
         return source.ToString();
+    }
+
+    private void WriteByteIndexer(StringBuilder source, int count, bool readOnly)
+    {
+        source.Append($"        public const int ByteCount = {count};\n\n");
+        source.Append("        private RecompiledLocation Element(int index)\n        {\n");
+        source.Append("            if ((uint)index >= ByteCount)\n            {\n");
+        source.Append("                throw new ArgumentOutOfRangeException(nameof(index));\n            }\n\n");
+        source.Append("            return machine.Absolute(unchecked(address + (uint)index));\n        }\n\n");
+        source.Append("        public byte this[int index]\n        {\n");
+        source.Append("            get => (byte)machine.Read(Element(index), RecompiledSize.Byte);\n");
+        if (readOnly is false)
+        {
+            source.Append("            set => machine.Write(Element(index), RecompiledSize.Byte, value);\n");
+        }
+
+        source.Append("        }\n");
     }
 }

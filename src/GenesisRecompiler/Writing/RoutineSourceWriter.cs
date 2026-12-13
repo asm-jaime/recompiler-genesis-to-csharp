@@ -1,10 +1,11 @@
 using System.Text;
+using Recompiler.Core;
 using GenesisRecompiler.Decoding;
 using GenesisRecompiler.Discovery;
 
 namespace GenesisRecompiler.Writing;
 
-public sealed class RoutineWriter
+public sealed class RoutineSourceWriter
 {
     private const string MethodIndent = "    ";
     private const string StatementIndent = "        ";
@@ -12,14 +13,14 @@ public sealed class RoutineWriter
 
     private const string Imports = "using System;\nusing GenesisRecompiler.Runtime;\nusing GenesisRecompiler.Runtime.Video;\n\n";
 
-    public string Write(RoutineMap map, string className)
+    public string Write(Compilation<RoutineMap, DataMap> compilation, string className)
     {
-        return Imports + string.Join("\n", Sources(map, className, new DataDiscovery().Discover(map)).Values);
+        return Imports + string.Join("\n", Sources(compilation.Program, className, compilation.Analysis).Values);
     }
 
-    public IReadOnlyDictionary<string, string> WriteFiles(RoutineMap map, string className, DataMap? data = null)
+    public IReadOnlyDictionary<string, string> WriteFiles(Compilation<RoutineMap, DataMap> compilation, string className)
     {
-        return Sources(map, className, data ?? new DataDiscovery().Discover(map)).ToDictionary(file => file.Key, file => Imports + file.Value);
+        return Sources(compilation.Program, className, compilation.Analysis).ToDictionary(file => file.Key, file => Imports + file.Value);
     }
 
     private Dictionary<string, string> Sources(RoutineMap map, string className, DataMap dataMap)

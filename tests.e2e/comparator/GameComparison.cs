@@ -1,4 +1,3 @@
-using GenesisRecompiler.Discovery;
 using GenesisRecompiler.Host;
 using GenesisRecompiler.Runtime;
 using GenesisRecompiler.Writing;
@@ -35,7 +34,7 @@ public sealed class GameComparison
         outputFolder = folder;
         Directory.CreateDirectory(outputFolder);
         script = new ButtonScript(scriptLines);
-        var source = new RoutineWriter().Write(new RoutineDiscovery().Discover(rom), "RecompiledProgram");
+        var source = new RoutineSourceWriter().Write(new GenesisPipeline().Compile(rom), "RecompiledProgram");
         var program = new InMemoryCompiler().Compile(source).GetType("RecompiledProgram")!;
         emulator = new EmulatorConsole(rom, null, true);
         emulator.Renderer!.PlayMode = true;

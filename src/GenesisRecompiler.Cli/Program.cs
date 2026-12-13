@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using GenesisRecompiler;
 using GenesisRecompiler.Cli;
 using GenesisRecompiler.Writing;
 
@@ -18,7 +19,9 @@ if (args.Length == 3)
     name = args[2];
 }
 
-var project = new ProjectWriter().Write(File.ReadAllBytes(args[0]), args[1], name, new EmbeddedSources().Read());
+var rom = File.ReadAllBytes(args[0]);
+var pipeline = new GenesisPipeline();
+var project = new ProjectWriter(pipeline).Write(rom, args[1], name, new EmbeddedSources().Read());
 Console.WriteLine($"{project.Title}: {project.Routines} routines, {project.Files.Count} files, {project.ProjectFile} ({clock.Elapsed.TotalSeconds:F1} s)");
 Console.WriteLine($"{project.DataGroups} data groups, {project.GroupedRoutines} grouped routines including {project.SharedRoutines} shared");
 Console.WriteLine($"play: dotnet run -c Release --project \"{args[1]}\" -- \"{Path.GetFullPath(args[0])}\"");

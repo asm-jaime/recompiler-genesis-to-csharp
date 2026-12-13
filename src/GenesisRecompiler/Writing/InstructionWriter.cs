@@ -271,7 +271,7 @@ public sealed class InstructionWriter(string machine, IReadOnlyDictionary<Operan
             AddressingMode.Indirect => $", {Location(destination, instruction.Size)}",
             _ => ""
         };
-        return $"{machine}.{call}{Location(instruction.Source!, instruction.Size)}{port});";
+        return $"{machine}.{call}{PortSource(instruction)}{port});";
     }
 
     private string? VideoCommand(Instruction instruction, AddressRegisterValues registers)
@@ -325,7 +325,18 @@ public sealed class InstructionWriter(string machine, IReadOnlyDictionary<Operan
             return null;
         }
 
-        return $"{machine}.WriteVideoData({Size(instruction.Size)}, {Location(instruction.Source!, instruction.Size)}{port});";
+        return $"{machine}.WriteVideoData({Size(instruction.Size)}, {PortSource(instruction)}{port});";
+    }
+
+    private string PortSource(Instruction instruction)
+    {
+        var source = instruction.Source!;
+        if (source.Mode == AddressingMode.PostIncrement)
+        {
+            return MachineLocation(source, instruction.Size);
+        }
+
+        return Location(source, instruction.Size);
     }
 
     private string Arithmetic(string verb, Instruction instruction)
@@ -433,6 +444,11 @@ public sealed class InstructionWriter(string machine, IReadOnlyDictionary<Operan
             return location;
         }
 
+        return MachineLocation(operand, size);
+    }
+
+    private string MachineLocation(Operand operand, OperandSize size)
+    {
         return operand.Mode switch
         {
             AddressingMode.DataRegister => $"{machine}.Data({operand.Register})",

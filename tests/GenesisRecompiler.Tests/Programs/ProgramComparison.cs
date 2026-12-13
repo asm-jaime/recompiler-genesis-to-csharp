@@ -1,5 +1,4 @@
 using System.Reflection;
-using GenesisRecompiler.Discovery;
 using GenesisRecompiler.Reference;
 using GenesisRecompiler.Runtime;
 using GenesisRecompiler.Tests.Vectors;
@@ -9,7 +8,7 @@ namespace GenesisRecompiler.Tests.Programs;
 
 public sealed record ProgramOutcome(string? Difference, uint[] Registers);
 
-public sealed class ProgramComparison
+public sealed class ProgramComparison(GenesisPipeline? pipeline = null)
 {
     private const uint Sentinel = 0x000100;
     private const uint StackTop = 0xFFFE00;
@@ -87,7 +86,7 @@ public sealed class ProgramComparison
     private uint[] Recompiled(byte[] rom, ProgramRuntimeMemory memory)
     {
         var entry = Entry(rom);
-        var source = new RoutineWriter().Write(new RoutineDiscovery().Discover(rom), "RecompiledProgram");
+        var source = new RoutineSourceWriter().Write((pipeline ?? new GenesisPipeline()).Compile(rom), "RecompiledProgram");
         var program = new InMemoryCompiler().Compile(source).GetType("RecompiledProgram")!;
         var machine = new RecompiledMachine(memory) { Status = SupervisorStatus };
         machine.AddressRegisters[7] = StackTop;
