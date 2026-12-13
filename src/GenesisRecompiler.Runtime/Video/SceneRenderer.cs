@@ -40,6 +40,7 @@ public sealed class SceneRenderer
 
     public bool PlayMode { get; set; }
     public IPatternPixels Patterns { get; set; }
+    public Func<int, int, int, int>? SpriteColor { get; set; }
     public int Width { get; private set; } = 292;
     public int Height => 224;
     public byte[] Rgb { get; private set; } = new byte[292 * 224 * 3];
@@ -190,8 +191,12 @@ public sealed class SceneRenderer
             if (displayEnabled)
             {
                 var pixel = Visible(frontPixels[column], backPixels[column]);
-                pixel = Visible(spritePixels[column], pixel);
-                if (pixel.Opaque)
+                var sprite = spritePixels[column];
+                if (Covers(sprite, pixel))
+                {
+                    color = SpriteRgb(sprite, ColorIntensity.Normal);
+                }
+                else if (pixel.Opaque)
                 {
                     color = Color(pixel.PaletteIndex, ColorIntensity.Normal);
                 }
@@ -235,12 +240,12 @@ public sealed class SceneRenderer
                             intensity = ColorIntensity.Shadow;
                             break;
                         default:
-                            paletteIndex = sprite.PaletteIndex;
                             if (sprite.Priority || sprite.Color == ShadowedColor)
                             {
                                 intensity = ColorIntensity.Normal;
                             }
-                            break;
+                            StoreColor(line, column, SpriteRgb(sprite, intensity));
+                            continue;
                     }
                 }
             }
@@ -365,7 +370,7 @@ public sealed class SceneRenderer
             }
             var tile = (attribute.Tile + sourceColumn / CellSize * heightCells + sourceLine / CellSize) & TileMask;
             var color = Patterns.Pixel(tile, sourceColumn % CellSize, sourceLine % CellSize);
-            spritePixels[column] = ScenePixel.Of(attribute, color);
+            spritePixels[column] = ScenePixel.Of(attribute, color, tile);
         }
     }
 
@@ -571,6 +576,12 @@ public sealed class SceneRenderer
         return scene.Palettes.Rgb(paletteIndex / 16, paletteIndex % 16, intensity);
     }
 
+    private int SpriteRgb(ScenePixel sprite, ColorIntensity intensity)
+    {
+        var rgb = Color(sprite.PaletteIndex, intensity);
+        return SpriteColor?.Invoke(sprite.Tile, sprite.PaletteIndex, rgb) ?? rgb;
+    }
+
     private void StoreColor(int line, int column, int color)
     {
         var offset = (line * Width + column) * 3;
@@ -583,14 +594,15 @@ public sealed class SceneRenderer
 
     private readonly record struct ScenePixel(int Value)
     {
+        public int Tile => Value >> 7;
         public int Color => Value & 15;
         public int PaletteIndex => Value & 0x3F;
         public bool Opaque => (Value & 15) != 0;
         public bool Priority => (Value & 0x40) != 0;
 
-        public static ScenePixel Of(CellAttribute attribute, int color)
+        public static ScenePixel Of(CellAttribute attribute, int color, int tile = 0)
         {
-            return new ScenePixel(((attribute.Value >> 9) & 0x70) | color);
+            return new ScenePixel((tile << 7) | ((attribute.Value >> 9) & 0x70) | color);
         }
     }
 }

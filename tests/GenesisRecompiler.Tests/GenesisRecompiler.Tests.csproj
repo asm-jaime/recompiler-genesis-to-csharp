@@ -23,7 +23,7 @@
     <ProjectReference Include="..\..\reference\GenesisRecompiler.Reference\GenesisRecompiler.Reference.csproj" />
     <ProjectReference Include="..\..\tests.e2e\comparator\GenesisRecompiler.Comparator.csproj" />
     <ProjectReference Include="../../tests.e2e/mods/Follow/Follow.csproj" />
-    <Compile Include="../../tests.e2e/mods/PlayerTwo.cs" Link="PlayerTwo.cs" />
+    <ProjectReference Include="../../mods/SpriteTint/SpriteTint.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -109,24 +109,16 @@ def replace_once(path, original, replacement):
     path.write_text(source.replace(original, replacement))
 
 
-def add_prototype(project):
-    shutil.copy(here / "PlayerTwo.cs", project)
+def add_replay_trace(project):
     shutil.copy(here / "Replay/FrameTrace.cs", project)
     shutil.copy(here.parent / "comparator/ConsoleState.cs", project)
     host = project / "Host/GameHost.cs"
-    replace_once(host, "var clock = Stopwatch.StartNew();", """var player = PlayerTwo.Start(romSha1, original);
-        var clock = Stopwatch.StartNew();""")
-    replace_once(host, "console.SetButtons(controls.AdvanceTick().Held, GenesisButtons.None);",
-                 "player.SetButtons(console, controls.AdvanceTick().Held);")
     replace_once(host, "var shots = 0;", """var shots = 0;
-        var player = PlayerTwo.Start(romSha1, original || resourcesFolder is not null);
         var trace = new FrameTrace(console);
         Directory.CreateDirectory(outputFolder);
         using var frames = File.CreateText(Path.Combine(outputFolder, "frames.txt"));""")
     replace_once(host, "var step = script.Advance(console.Frames);", """frames.WriteLine(trace.Capture());
             var step = script.Advance(console.Frames);""")
-    replace_once(host, "console.SetButtons(step.Held, GenesisButtons.None);",
-                 "player.SetButtons(console, step.Held);")
 
 
 def add_opponent_probe(project):
@@ -152,7 +144,7 @@ def generate(output, game, name, identity, probe=False):
     if hashlib.sha1(rom.read_bytes()).hexdigest() != identity:
         raise ValueError(f"Unknown revision of {game}")
     run("dotnet", repo / "src/GenesisRecompiler.Cli/bin/Release/net10.0/genesis-recompile.dll", rom, project, name)
-    add_prototype(project)
+    add_replay_trace(project)
     if probe:
         add_opponent_probe(project)
     build(project)
@@ -163,7 +155,8 @@ def generate(output, game, name, identity, probe=False):
 def play(game, script, label, approved="", *options, change="0"):
     project = game.parents[3]
     folder = project / label
-    environment = dict(os.environ, GENESIS_PAD2_SHA256=approved, PONG_CHANGE_CHOICE=change)
+    (game.parent / "trusted-mods.txt").write_text(approved)
+    environment = dict(os.environ, PONG_CHANGE_CHOICE=change)
     with (project / f"{label}.log").open("w") as log:
         run("dotnet", game, *options, "--script", here / f"{script}.txt", folder,
             cwd=project, env=environment, stdout=log)
@@ -190,7 +183,8 @@ def controls(game, script, identity, hold, follow):
     held = play(game, script, "held", digest(hold))
     shutil.copy(follow, library)
     equal_runs(before, play(game, script, "unapproved", digest(hold)))
-    equal_runs(before, play(game, script, "disabled", digest(follow), "--original"))
+    equal_runs(before, play(game, script, "disabled", digest(follow), "--no-mods"))
+    equal_runs(before, play(game, script, "original", digest(follow), "--original"))
     updated = play(game, script, "updated", digest(follow))
     library.unlink()
     equal_runs(before, play(game, script, "removed", digest(follow)))
@@ -234,6 +228,7 @@ def main(output):
     compare(original)
     changed = play(rematch, "opponent", "changed", change="1")
     changed_target_should_reverse_one_move(original, changed)
+    (rematch.parent / "trusted-mods.txt").write_text(digest(follow))
     print("Controller and opponent checks passed", output)
 
 

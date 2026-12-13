@@ -332,6 +332,31 @@ public sealed class SceneRendererTests
         (console.Renderer.Width, Pixel(console, 0, 0), Pixel(console, 8, 0)).Should().Be((256, Rgb(24), Rgb(40)));
     }
 
+    [Test]
+    public void sprite_color_should_change_only_visible_sprite_pixels_and_preserve_palette_memory()
+    {
+        // Arrange
+        var sprite = new SpriteSpec(16, 8, 1, 1, SolidColor5Tile, 2, true, false, false);
+        var rom = Sprites(Scene(), [sprite]).Register(1, 0x44).Build();
+        var observed = new HashSet<(int Tile, int Index, int Color)>();
+
+        // Act
+        var console = new ConsoleProgram().RunFrames(rom, 3, target =>
+        {
+            target.Renderer.SpriteColor = (tile, index, color) =>
+            {
+                observed.Add((tile, index, color));
+                return 0xFEDCBA;
+            };
+        });
+
+        // Assert
+        observed.Should().Equal((SolidColor5Tile, 37, Rgb(37)));
+        Pixel(console, 16, 8).Should().Be(0xFEDCBA);
+        Pixel(console, 0, 0).Should().Be(Rgb(24));
+        console.Video.Palettes.Rgb(2, 5, ColorIntensity.Normal).Should().Be(Rgb(37));
+    }
+
     private VideoPortProgram Scene(int planeColumns = 64, int planeRows = 32)
     {
         return new VideoPortProgram()

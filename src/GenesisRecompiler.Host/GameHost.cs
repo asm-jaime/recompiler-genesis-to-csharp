@@ -19,7 +19,9 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
     private const string ShotsFolder = "shots";
     private const string ResourceIndex = "resources.txt";
     private const string OriginalOption = "--original";
+    private const string NoModsOption = "--no-mods";
     private bool original;
+    private bool disableMods;
 
     public string SoundWriteHash { get; private set; } = "";
     public int ChangedPrograms { get; private set; }
@@ -27,7 +29,8 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
     public int Main(string[] args)
     {
         original = args.Contains(OriginalOption);
-        return args.Where(argument => argument != OriginalOption).ToArray() switch
+        disableMods = original || args.Contains(NoModsOption);
+        return args.Where(argument => argument is not (OriginalOption or NoModsOption)).ToArray() switch
         {
             [] => Play(DefaultRom),
             ["--script", var scriptPath, var outputFolder] => Script(DefaultRom, scriptPath, outputFolder),
@@ -48,7 +51,8 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
               --extract SCRIPT_FILE RESOURCES_FOLDER [ROM_FILE] export indexed PNGs, palettes, mono WAV files and Z80 assembly
             in the window F12 saves graphics, sounds and Z80 programs used so far into {ResourcesFolder}/ next to ROM_FILE
             play and --script load edited PNGs, WAV files and Z80 assembly from {ResourcesFolder}/
-            --original uses the game's own graphics and sound
+            --no-mods skips trusted DLLs in mods/ beside the executable
+            --original disables mods and uses the game's own graphics and sound
             """);
         return 2;
     }
@@ -98,6 +102,8 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
         using var window = new GameWindow(title, FrameWidth, FrameHeight, controls);
         using var audio = OpenAudio();
         var console = Start(rom, savePath);
+        var mods = GameMods.Start(romSha1, disableMods);
+        mods.Attach(console);
         var saved = console.Bus.Sram.ToArray();
         var uploads = console.RecordUploads();
         LoadResources(console, romPath);
@@ -123,7 +129,7 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
                 Console.WriteLine(new Z80ProgramFiles(resources, romSha1).Write(programs));
             }
 
-            console.SetButtons(controls.AdvanceTick().Held, GenesisButtons.None);
+            mods.SetButtons(console, controls.AdvanceTick().Held);
             window.Show(Frame(console));
             shownFrames++;
             if (console.Frames % SaveCheckInterval == 0)
@@ -172,6 +178,8 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
 
         var script = new ButtonScript(File.ReadAllLines(scriptPath));
         var console = new GenesisConsole(rom, createProgram);
+        var mods = GameMods.Start(romSha1, disableMods || resourcesFolder is not null);
+        mods.Attach(console);
         var videoAccesses = console.CountVideoAccesses();
         using var soundWrites = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         console.Bus.PortWritten += write =>
@@ -237,7 +245,7 @@ public sealed class GameHost(string title, string romSha1, Func<RecompiledMachin
                 throw new OperationCanceledException();
             }
 
-            console.SetButtons(step.Held, GenesisButtons.None);
+            mods.SetButtons(console, step.Held);
         };
         var result = Run(console);
         if (result != 0)

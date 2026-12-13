@@ -1,8 +1,72 @@
-HOW TO TRY A PLAYER TWO MOD
-----------------------------
+HOW TO INSTALL OR BUILD A GAME MOD
+-----------------------------------
 
-This is a local experiment. Only the projects prepared by tests.e2e/mods/demo.py have the loader.
-The normal recompiler and the example repository stay unchanged.
+Newly generated games include the loader. For older games, regenerate the project or update the
+copied Host and Runtime sources and rebuild once. Compatible mods can then change on restart.
+
+Install a trusted mod
+  A mod contains NAME.dll and NAME.json in mods/ next to the game executable. For dotnet run
+  that directory is normally bin/Release/net10.0/ under the generated project. For a published
+  build, use the directory containing the game executable. The working directory and ROM location
+  do not select the mod folder. Publish the base game separately. command.release.sh leaves installed
+  mods and approvals alone.
+
+  DLLs run with your permissions. Build reviewed code or verify the DLL against an independently
+  trusted SHA-256. Never install a trust list supplied by an unknown package. Add the approved
+  64-digit DLL hash on its own line to trusted-mods.txt next to the executable, outside mods/.
+  The JSON is editable input. Review it separately. There is no sandbox.
+
+  Launch normally to enable approved DLLs. Use --no-mods to skip DLLs while retaining resource
+  edits, or --original to bypass both. --extract always skips DLLs. Delete the pair to uninstall.
+  Approve the new hash after changing code and remove the old approval. No rebuild of the game
+  is needed for a mod update. Keep the trust file private to the installation.
+
+Binding
+  Each JSON file names one versioned contract and maps lowercase ROM SHA-1 to a profile string.
+  Use the digest of the same ROM as the game (sha1sum rom.bin). One package per contract can
+  run at a time. Two approved packages for the same contract and ROM both stay disabled. A player
+  mod and a sprite mod can coexist. A missing trust file means no mods.
+
+  The loader checks the contract, ROM and DLL digest before loading the approved bytes. It verifies
+  the entry signature before calling the constructor. Invalid packages are reported and skipped.
+  If a callback throws an ordinary exception the host disables that callback for the session.
+  Libraries target .NET 10, use public entry classes in the global namespace and depend only on
+  .NET. They do not reference a generated game. Both the window and --script use these contracts.
+
+Sprite color
+  Build the example from the recompiler root
+
+    dotnet build -c Release mods/SpriteTint
+    sha256sum mods/SpriteTint/bin/Release/net10.0/SpriteTint.dll
+
+  Copy SpriteTint.dll to mods/ beside the executable. Add its approved hash to trusted-mods.txt.
+  Put this example in mods/SpriteTint.json, substituting the ROM digest and observed values.
+
+    {
+      "contract": "genesis.sprite-color/1",
+      "profiles": {
+        "replace-with-rom-sha1": "10 20 1 112233=ABCDEF AABBCC=EE5522"
+      }
+    }
+
+  The example reads the first and last inclusive tile numbers (0..2047), palette line (0..3)
+  and one or more six-digit hexadecimal source and replacement RGB pairs. Inspect the sprite
+  entries, palette and tile reuse across idle, movement and other scenes before selecting a range.
+  A matching slot and color may be reused by another character. An exact RGB rule may stop matching
+  during fades. Compare shots with and without --no-mods using the same starting state and inputs.
+
+  The public SpriteColorV1(string profile) constructor receives the selected string once. Its
+  instance method int Recolor(int tile, int paletteIndex, int rgb) receives the sampled tile,
+  absolute palette index (0..63) and current visible RGB (0xRRGGBB). Return rgb for no change.
+  Only opaque sprites that win the priority check receive this call. Background planes, shadow and
+  highlight operators, pattern bytes and palette RAM stay under game control. Use the indexed PNG
+  workflow for replacement pixel art.
+
+Player two
+  The public PlayerTwoV1(string profile) constructor receives the selected string once. Its instance
+  method string Choose(ReadOnlySpan<byte> ram) receives a read-only view of 64 KiB work RAM at the
+  frame boundary. Return one of Up, Down, Left, Right, A, B, C, Start or None for the next frame.
+  Other values leave pad two idle. The host supplies player one independently.
 
 Run the checks
   From the recompiler root, with .NET 10, Python 3.9+ and the sibling recompiler-genesis-examples
@@ -14,7 +78,7 @@ Run the checks
   The script builds two DLLs separately from the games, then generates Rally (Pong), Arena (Tank Battle)
   and Rematch (Pong again). It checks the known free ROM revisions before preparing each project.
   Each gets a local rom.bin. Script mode starts from power-on without reading or writing SRAM.
-  The patched copies of GameHost use the same input function in the SDL window and in --script.
+  The demo adds frame recording to the generated projects. The loader itself ships in GameHost.
 
   Compare Rally/before, held, updated, unapproved, disabled and removed. Look at frame 159 for movement
   and frames 304 and 320 for contact and the return. In Arena look at frames 161 and 209. In Rematch
@@ -28,22 +92,17 @@ Run the checks
     dotnet tests.e2e/mods/Replay/bin/Release/net10.0/Replay.dll "$out/Rally/rom.bin" "$out/Rally/updated/frames.txt"
 
 Play with the bot
-  Rematch keeps the working package under bin/Release/net10.0/mods. Use the Follow SHA256 printed by
-  the script for the DLL built from the reviewed local source. SDL2 must be available. From the same shell
+  Rematch keeps the working package under bin/Release/net10.0/mods and approves the locally built
+  Follow DLL. SDL2 must be available. From the same shell
 
     cd "$out/Rematch"
-    GENESIS_PAD2_SHA256=PASTE_APPROVED_HASH_HERE dotnet bin/Release/net10.0/Rematch.dll
+    dotnet bin/Release/net10.0/Rematch.dll
 
   Choose two players with A (Z on the default keyboard). Move with the arrow keys.
-  Windowed saves stay beside this copy of rom.bin. To run without DLLs, leave GENESIS_PAD2_SHA256 unset.
+  Windowed saves stay beside this copy of rom.bin. Use --no-mods to disable the bot.
   To bypass the mod and resource edits together, run
 
     dotnet bin/Release/net10.0/Rematch.dll --original
-
-  A DLL runs with your permissions. Review code or get its digest from a trusted source independently
-  of the download. A digest copied from an unknown package establishes no trust. The prototype pins
-  only the DLL. Review the JSON as well. It is editable input to that code. There is no sandbox,
-  recovery from a faulty callback, automatic update service or hot reload.
 
 Build a replacement
   From the recompiler root
@@ -59,12 +118,5 @@ Build a replacement
   is the mod's own string. Follow reads two hexadecimal byte offsets in 64 KiB work RAM and a decimal
   centre offset. Both fields are aligned big-endian words. It compares the target row with its own row
   plus the offset. Hold ignores the profile contents. Both share the same manifest.
-
-  The host checks approval against the exact bytes it loads, checks contract and ROM before loading,
-  then checks the public entry signature before construction. The .NET 10 library supplies one public
-  PlayerTwoV1(string profile) constructor and an instance method string Choose(ReadOnlySpan<byte> ram).
-  One call per frame returns Up, Down or None. Only the Genesis adapter translates these to pad bits.
-  A missing mod, unsupported version, unknown ROM, invalid assembly or rejected profile leaves pad two idle.
-  ReadOnlySpan expresses the intended access. Trusted native or managed code can exceed that boundary.
 
 For results, limitations and the proposed package model see resources.history/task.gameplay-mods.txt.
