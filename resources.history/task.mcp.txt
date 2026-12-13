@@ -1,7 +1,7 @@
 TASK  Give AI assistants access to the recompiler through MCP
-STATUS  Archived proposal. Superseded by the fresh MCP and skill discussion.
+STATUS  Planned. Deferred until after modding discovery.
 
   Build a local Model Context Protocol adapter. First let an assistant find the routines
   that read or write a field and verify the result against DataMap. Pair it with a portable
   SKILL.md for generating, modifying and checking a game. Keep both outside the runtime.
-  The earlier skill plan is in resources.history/task.skill.txt.
+  The earlier skill plan is in commit b97208a, current.task.txt.
