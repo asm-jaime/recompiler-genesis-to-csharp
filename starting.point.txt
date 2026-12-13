@@ -76,7 +76,9 @@ Layout
                                            Writing/ (InstructionWriter, DataWriter, RoutineSourceWriter, ProjectFiles)
   src/GenesisRecompiler.Runtime/           RecompiledMachine, GenesisMemory, IRecompiledMemory, Hardware/, Video/
   src/GenesisRecompiler.Host/              SDL2 window, sound, pads, button scripts (GameHost)
-  src/GenesisRecompiler.Cli/               genesis-recompile: ROM in, stand-alone project out
+  src/GenesisRecompiler.Cli/               genesis-recompile generates projects and answers JSON queries
+  skills/genesis-recompiler/               portable user skill, matching CLI installer and release VERSION
+  release/package.py                       standalone CLI archives, skill with examples and guides, SHA-256
   reference/GenesisRecompiler.Reference/   68000 interpreter, the judge; only tests use it
   tests/GenesisRecompiler.Tests/           all tests; Vectors/ holds the vector reader and helpers
   fixtures/m68000/                         2540 sampled vectors and their provenance
@@ -89,6 +91,12 @@ Layout
 
 Run
   dotnet test --project tests/GenesisRecompiler.Tests        must stay in seconds
+  python3 release/package.py artifacts/release              new folder, Linux x64 and Windows x64
+  python3 tests.e2e/verify-release.py artifacts/release     install, inspect, generate, play windowless, build mods
+  genesis-recompile analyze GAME.bin                        ROM SHA-1, routine counts and data groups
+  genesis-recompile find-readers GAME.bin FIELD_HEX         exact field start from analyze, record zero for tables
+  genesis-recompile find-writers GAME.bin FIELD_HEX         methods and instruction sites that write the field
+  genesis-recompile inspect-routine GAME.bin ENTRY_HEX      decoded instructions and calls
   tests.e2e/run-examples.sh OUT [--record] [--resources] [GAME...]   recompile, build and run the free example games
                                                        windowless with --original, shots compared with tests.e2e/baseline
                                                        (local, minutes); --resources runs again with extracted resources

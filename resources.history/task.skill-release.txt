@@ -1,0 +1,23 @@
+TASK  Ship the Genesis recompiler and a portable user skill together
+STATUS  Done
+
+  One repository, separate Windows x64 and Linux x64 standalone CLI archives, skill archive
+  and SHA-256 checksums at one version. No MCP server. Support approved installation of the
+  matching binary. Keep AI guidance and packaging out of generated games.
+  Check field lookup against DataMap, run the suite, verify packaging and install, then try
+  a reversible mod with the free Pong example outside the checkout.
+
+Delivered
+  v1.0.0 packages the two standalone CLIs and genesis-recompiler skill in the same repository.
+  The tag workflow runs the suite, verifies both platforms and publishes the checked archives.
+  The skill supports generation, analysis, edits, scripted checks and delivery from a game folder.
+  Analyze, find-readers, find-writers and inspect-routine query the existing pipeline as JSON.
+  The two example mod projects and resource guides ship inside the skill archive.
+
+Checks
+  183 tests passed, including field lookup against DataMap. The skill passed validation.
+  A clean Linux build verified installation, checksums, damage and overwrite refusal, generation,
+  windowless play with picture and sound, and standalone builds of both mod templates.
+  In a separate offline workspace, a 497-frame free Pong replay reached single-player gameplay.
+  The source patch changed 320 left paddle pixels per gameplay shot. Audio and title stayed equal.
+  Undo reproduced the original files. Reapplying to a fresh generation reproduced the changed files.

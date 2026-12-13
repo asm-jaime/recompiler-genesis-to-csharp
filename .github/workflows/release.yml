@@ -1,0 +1,77 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+
+jobs:
+  package:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet test --project tests/GenesisRecompiler.Tests
+      - run: python3 release/package.py artifacts/release --tag "$GITHUB_REF_NAME"
+      - run: python3 tests.e2e/verify-release.py artifacts/release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: artifacts/release/
+          compression-level: 0
+          if-no-files-found: error
+
+  windows:
+    needs: package
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: artifacts/release
+      - run: python tests.e2e/verify-release.py artifacts/release
+
+  publish:
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: artifacts/release
+      - name: Publish verified archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd artifacts/release
+          sha256sum --check checksums.txt
+          gh release create "$GITHUB_REF_NAME" *.zip checksums.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Genesis Recompiler $GITHUB_REF_NAME" --notes-file - <<EOF
+          Use the standalone CLI for Windows x64 or Linux x64 to turn your own ROM into a C# project.
+          To use Codex, extract **genesis-recompiler-skill.zip** into your skills directory.
+          The skill can install the matching CLI with your approval. No checkout required.
+
+          Building games and mods requires the .NET 10 SDK. Windowed play needs SDL2.
+          See [installation and usage](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md).
+          EOF

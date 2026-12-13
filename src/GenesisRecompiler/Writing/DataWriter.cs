@@ -6,13 +6,13 @@ namespace GenesisRecompiler.Writing;
 
 public sealed class DataWriter
 {
+    private readonly Dictionary<DataGroup, string> names = [];
     private readonly Dictionary<uint, Dictionary<Operand, string>> locations = [];
     private readonly Dictionary<uint, string> behaviours = [];
     private readonly Dictionary<string, string> views = [];
 
     public DataWriter(DataMap data)
     {
-        var names = new Dictionary<DataGroup, string>();
         foreach (var group in data.Groups)
         {
             var name = group switch
@@ -80,6 +80,8 @@ public sealed class DataWriter
     }
 
     public IReadOnlyDictionary<string, string> Views => views;
+
+    public string ViewName(DataGroup group) => names[group];
 
     public string? Behaviour(uint entry) => behaviours.GetValueOrDefault(entry);
 

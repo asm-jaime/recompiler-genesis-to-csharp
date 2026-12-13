@@ -1,0 +1,4 @@
+interface:
+  display_name: "Genesis Recompiler"
+  short_description: "Recompile Genesis games and verify reversible mods"
+  default_prompt: "Use $genesis-recompiler to build my ROM and verify a scripted run."
